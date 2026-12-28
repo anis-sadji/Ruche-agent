@@ -15,11 +15,13 @@ import { router as voiceRoutes } from './voice/routes';
 import { router as authRoutes } from './auth/routes';
 import { initWebSocket } from './websocket';
 import { warmupEmbedder } from './agent/vector-search';
+import { BIND_HOST, isLoopbackOrigin, networkGuard } from './network-guard';
 
 const app = express();
 const server = http.createServer(app);
 
-app.use(cors({ origin: true, credentials: true }));
+app.use(networkGuard);
+app.use(cors({ origin: (origin, callback) => callback(null, isLoopbackOrigin(origin)), credentials: true }));
 app.use(express.json({ limit: '10mb' }));
 
 app.get('/health', (req, res) => res.json({ status: 'ok' }));
@@ -35,8 +37,8 @@ app.use('/api/auth', authRoutes);
 
 initWebSocket(server);
 
-const PORT = process.env.PORT || 3010;
-server.listen(PORT, () => {
+const PORT = Number(process.env.PORT) || 3010;
+server.listen(PORT, BIND_HOST, () => {
   console.log(`Node backend listening on http://localhost:${PORT}`);
 });
 
