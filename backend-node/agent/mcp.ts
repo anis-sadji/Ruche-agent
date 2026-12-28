@@ -188,20 +188,36 @@ const ENV_VAR_REMAP: Record<string, Record<string, string>> = {
 // wants a JSON-encoded headers blob (verified against makenotion's own
 // README). Handled as its own case rather than folding into ENV_VAR_REMAP
 // since it's a transform, not a rename.
-function buildEnvForServer(catalogKey: string | null, secretsEnv: Record<string, string>): Record<string, string> {
+export function buildEnvForServer(
+  catalogKey: string | null,
+  secretsEnv: Record<string, string>,
+  requiredSecrets: string[] = [],
+  rawArgs: string[] = []
+): Record<string, string> {
   const catalogEntry = catalogKey ? getCatalogServer(catalogKey) : undefined;
+  const allowedNames = new Set(requiredSecrets);
+  // Also allow placeholders explicitly referenced in a server's own args (e.g. custom MCP servers).
+  for (const arg of rawArgs) {
+    for (const match of arg.matchAll(/\{\{([A-Z0-9_]+)\}\}/g)) {
+      allowedNames.add(match[1]);
+    }
+  }
   const env: Record<string, string> = {
-    ...secretsEnv,
     ...(catalogEntry?.staticEnv ?? {})
   };
+  for (const secretName of allowedNames) {
+    if (secretsEnv[secretName] !== undefined) env[secretName] = secretsEnv[secretName];
+  }
   if (catalogKey) {
     const remap = ENV_VAR_REMAP[catalogKey];
     if (remap) {
       for (const [secretName, envVar] of Object.entries(remap)) {
-        if (secretsEnv[secretName] !== undefined) env[envVar] = secretsEnv[secretName];
+        if (allowedNames.has(secretName) && secretsEnv[secretName] !== undefined) {
+          env[envVar] = secretsEnv[secretName];
+        }
       }
     }
-    if (catalogKey === 'notion' && secretsEnv.NOTION_TOKEN) {
+    if (catalogKey === 'notion' && allowedNames.has('NOTION_TOKEN') && secretsEnv.NOTION_TOKEN) {
       env.OPENAPI_MCP_HEADERS = JSON.stringify({
         Authorization: `Bearer ${secretsEnv.NOTION_TOKEN}`,
         'Notion-Version': '2025-09-03'
@@ -293,7 +309,7 @@ export async function connectMcpServers(
         const client = new Client({ name: 'ruche-agent', version: '1.0.0' }, { capabilities: {} });
         let args: string[] = server.args ? JSON.parse(server.args) : [];
         if (server.catalog_key === 'filesystem') args.push(workspaceDir);
-        const env = buildEnvForServer(server.catalog_key, secretsEnv);
+        const env = buildEnvForServer(server.catalog_key, secretsEnv, requiredSecrets, args);
         args = fillArgPlaceholders(args, env);
         const command = server.command === 'uvx' ? resolveUvxCommand() : (server.command ?? '');
         const transport =
@@ -446,7 +462,7 @@ export async function testMcpServerConnection(
   const client = new Client({ name: 'ruche-agent-test', version: '1.0.0' }, { capabilities: {} });
   try {
     let args: string[] = server.args ? JSON.parse(server.args) : [];
-    const env = buildEnvForServer(server.catalog_key, secretsEnv);
+    const env = buildEnvForServer(server.catalog_key, secretsEnv, requiredSecrets, args);
     args = fillArgPlaceholders(args, env);
     const command = server.command === 'uvx' ? resolveUvxCommand() : (server.command ?? '');
     const transport =

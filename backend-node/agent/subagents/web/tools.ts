@@ -71,23 +71,36 @@ function resolveWebOutputPath(workspaceDir: string, targetPath: string | undefin
 // accessibility-tree browser tool, needed here because the target model has
 // no vision and is unreliable at inventing correct selectors from scratch.
 async function tagAndListElements(page: Page): Promise<string> {
+  type BrowserElementLike = {
+    getBoundingClientRect(): { width: number; height: number };
+    setAttribute(name: string, value: string): void;
+    getAttribute(name: string): string | null;
+    tagName: string;
+    innerText?: string;
+    value?: string;
+  };
+  type BrowserGlobalLike = {
+    document: { querySelectorAll(selector: string): ArrayLike<BrowserElementLike> };
+    getComputedStyle(el: BrowserElementLike): { visibility: string; display: string };
+  };
   const els = await page.evaluate(() => {
+    const browser = globalThis as unknown as BrowserGlobalLike;
     const SEL =
       'a[href], button, input:not([type="hidden"]), textarea, select, [role="button"], [role="link"], ' +
       '[role="textbox"], [role="checkbox"], [role="menuitem"], [role="tab"], [contenteditable="true"]';
-    const nodes = Array.from(document.querySelectorAll(SEL)) as HTMLElement[];
+    const nodes = Array.from(browser.document.querySelectorAll(SEL));
     const out: { ref: string; tag: string; label: string; extra: string }[] = [];
     let i = 0;
     for (const el of nodes) {
       const rect = el.getBoundingClientRect();
-      const style = getComputedStyle(el);
+      const style = browser.getComputedStyle(el);
       if (rect.width <= 0 || rect.height <= 0 || style.visibility === 'hidden' || style.display === 'none') continue;
       i += 1;
       const ref = `ref_${i}`;
       el.setAttribute('data-y-ref', ref);
       const tag = el.tagName.toLowerCase();
       const rawLabel =
-        (el as HTMLInputElement).value ||
+        el.value ||
         el.innerText ||
         el.getAttribute('placeholder') ||
         el.getAttribute('aria-label') ||

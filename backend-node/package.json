@@ -5,7 +5,8 @@
   "main": "server.ts",
   "scripts": {
     "dev": "nodemon server.ts",
-    "start": "ts-node server.ts"
+    "start": "ts-node server.ts",
+    "test": "node ./node_modules/ts-node/dist/bin.js tests/security-guards.test.ts"
   },
   "nodemonConfig": {
     "ignore": [

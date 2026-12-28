@@ -1,5 +1,6 @@
 import express from 'express';
 import { db } from '../db';
+import { clearSecretScrubCache } from '../agent/secret-scrub';
 
 export const router = express.Router();
 
@@ -18,10 +19,12 @@ router.post('/', (req, res) => {
     value,
     description ?? null
   );
+  clearSecretScrubCache();
   res.json({ success: true, name });
 });
 
 router.delete('/:name', (req, res) => {
   db.prepare('DELETE FROM secrets WHERE name = ?').run(req.params.name);
+  clearSecretScrubCache();
   res.json({ success: true });
 });

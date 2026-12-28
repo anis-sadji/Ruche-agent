@@ -1,5 +1,6 @@
 import express from 'express';
 import { db } from '../db';
+import { clearSecretScrubCache } from '../agent/secret-scrub';
 
 export const router = express.Router();
 
@@ -103,6 +104,7 @@ router.post('/profiles/:name', (req, res) => {
     native_tool_calling: native_tool_calling === false ? 0 : 1,
     provider: provider || 'ollama'
   });
+  clearSecretScrubCache();
   res.json({ success: true, name: req.params.name });
 });
 
@@ -117,5 +119,6 @@ router.post('/profiles/:name/activate', (req, res) => {
 
 router.delete('/profiles/:name', (req, res) => {
   db.prepare('DELETE FROM llm_profiles WHERE name = ?').run(req.params.name);
+  clearSecretScrubCache();
   res.json({ success: true });
 });

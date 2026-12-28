@@ -1,5 +1,72 @@
-// Output-boundary safety net for internal/provider strings that should not
-// leak into user-visible responses.
+import { db } from '../db';
+
+const MIN_SECRET_LENGTH = 8;
+const CACHE_TTL_MS = 2000;
+
+// Non-secret identifiers stored in the shared secrets table (or LLM profile
+// metadata) that should never be redacted from ordinary user-visible text.
+const NON_SECRET_KEY_RE =
+  /^(?:.*_EMAIL_USER|.*_EXPIRES_AT|.*_USERNAME|TELEGRAM_API_ID|AWS_REGION|SLACK_TEAM_ID|JIRA_URL|CONFLUENCE_URL|SALESFORCE_INSTANCE_URL)$/;
+
+let cachedValues: string[] = [];
+let cacheExpiresAt = 0;
+
+export function clearSecretScrubCache(): void {
+  cachedValues = [];
+  cacheExpiresAt = 0;
+}
+
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function loadActiveSecretValues(): string[] {
+  const now = Date.now();
+  if (now < cacheExpiresAt) return cachedValues;
+
+  const unique = new Set<string>();
+  try {
+    const secretRows = db.prepare('SELECT name, value FROM secrets').all() as Array<{ name: string; value: string }>;
+    for (const row of secretRows) {
+      if (!row?.name || typeof row.value !== 'string') continue;
+      if (NON_SECRET_KEY_RE.test(row.name)) continue;
+      const trimmed = row.value.trim();
+      if (trimmed.length >= MIN_SECRET_LENGTH) unique.add(trimmed);
+    }
+
+    const profileRows = db
+      .prepare('SELECT api_key FROM llm_profiles WHERE api_key IS NOT NULL')
+      .all() as Array<{ api_key: string | null }>;
+    for (const row of profileRows) {
+      if (typeof row?.api_key !== 'string') continue;
+      const trimmed = row.api_key.trim();
+      if (trimmed.length >= MIN_SECRET_LENGTH) unique.add(trimmed);
+    }
+  } catch {
+    // Allow isolated module tests or startup paths before tables exist.
+    return [];
+  }
+
+  // Sort longest-first so shorter substrings never mask a longer token partially.
+  cachedValues = [...unique].sort((a, b) => b.length - a.length);
+  cacheExpiresAt = now + CACHE_TTL_MS;
+  return cachedValues;
+}
+
+export function scrubSecretsWithValues(text: string, secretValues: string[]): string {
+  if (!text || secretValues.length === 0) return text;
+  const filtered = [...new Set(secretValues.map((v) => v.trim()).filter((v) => v.length >= MIN_SECRET_LENGTH))].sort(
+    (a, b) => b.length - a.length
+  );
+  if (filtered.length === 0) return text;
+  const pattern = new RegExp(filtered.map(escapeRegExp).join('|'), 'g');
+  return text.replace(pattern, '[REDACTED]');
+}
+
+// Output-boundary safety net: replaces stored secret values and LLM API keys
+// with [REDACTED] before text is emitted to the UI or persisted in events.
 export function scrubSecrets(text: string): string {
-  return text;
+  if (!text) return text;
+  const values = loadActiveSecretValues();
+  return scrubSecretsWithValues(text, values);
 }
