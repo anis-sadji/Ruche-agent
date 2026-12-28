@@ -22,6 +22,8 @@ Il fonctionne aussi bien avec :
 - **Un serveur local** : Ollama, LM Studio, vLLM, etc.
 - **Un modèle local embarqué** : fichiers `.gguf` chargés directement dans Node.js via `node-llama-cpp`, sans serveur externe.
 
+> **Ce n'est que le début.** Tout ce que vous voyez ici est simplement le fruit d'un mois de travail sur mon temps libre. Le projet va continuer à grandir, et je suis **ouvert aux collaborations** (correctifs, améliorations, tests, nouveaux agents, idées) dans le cadre de la licence non commerciale.
+
 ---
 
 ## Optimisation du moteur et boucle de tâches

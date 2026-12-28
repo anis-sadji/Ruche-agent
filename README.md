@@ -23,6 +23,8 @@ It works with:
 - **Local servers**: Ollama, LM Studio, vLLM, etc.
 - **Embedded local AI**: `.gguf` models loaded straight into Node.js via `node-llama-cpp`, with no external server required.
 
+> **This is just the beginning.** Everything you see here is the result of one month of work during my free time. The project will keep growing, and I am **open to collaborations** (fixes, improvements, tests, new agents, ideas) under the non-commercial license.
+
 ---
 
 ## Engine optimization and task loop
