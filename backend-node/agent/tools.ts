@@ -12,7 +12,8 @@ import AdmZip from 'adm-zip';
 import { createExtractorFromData } from 'node-unrar-js';
 import sharp from 'sharp';
 import Tesseract from 'tesseract.js';
-import { getSecretsEnv } from '../secrets/service';
+import { getSecretsEnv, saveSecret } from '../secrets/service';
+import { encryptSecret } from '../secrets/crypto';
 import { buildCommandEnv, withheldSecretsHint } from '../secrets/command-env';
 import { db } from '../db';
 import { getBundledSkills } from './bundled-skills';
@@ -2458,7 +2459,7 @@ export async function runTool(
         name: profileName,
         model,
         base_url: args.baseUrl ? String(args.baseUrl) : null,
-        api_key: args.apiKey ? String(args.apiKey) : existing?.api_key || null,
+        api_key: args.apiKey ? encryptSecret(String(args.apiKey)) : existing?.api_key || null,
         native_tool_calling: 1,
         provider: args.provider ? String(args.provider) : 'ollama'
       });
@@ -2488,11 +2489,7 @@ export async function runTool(
       const secretName = String(args.name ?? '');
       const value = String(args.value ?? '');
       if (!secretName || !value) return 'Both a name and a value are required.';
-      db.prepare('INSERT OR REPLACE INTO secrets (name, value, description) VALUES (?, ?, ?)').run(
-        secretName,
-        value,
-        args.description ? String(args.description) : null
-      );
+      saveSecret(secretName, value, args.description ? String(args.description) : null);
       return `Saved secret "${secretName}".`;
     }
     if (name === 'delete_secret') {
