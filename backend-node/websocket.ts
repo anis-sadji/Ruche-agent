@@ -1,9 +1,15 @@
 import { WebSocketServer } from 'ws';
-import type { Server } from 'http';
+import type { IncomingMessage, Server } from 'http';
 import { conversationManager } from './conversations/manager';
+import { isTrustedRequest } from './network-guard';
 
 export function initWebSocket(server: Server): void {
-  const wss = new WebSocketServer({ server, path: undefined });
+  const wss = new WebSocketServer({
+    server,
+    path: undefined,
+    // CORS does not apply to WebSockets, so the handshake needs its own check.
+    verifyClient: ({ req }: { req: IncomingMessage }) => isTrustedRequest(req)
+  });
 
   wss.on('connection', (ws, req) => {
     // path is /ws/:id -- no session key, no resend_all query param: this is
