@@ -200,7 +200,7 @@ From the conversation toolbar:
 - **Memory**: view, edit, or delete facts remembered across conversations.
 - **Skills**: enable/disable bundled skills or author your own.
 - **MCP**: toggle catalog MCP servers or add custom stdio/SSE servers.
-- **Secrets**: store API keys and environment variables (`$env:MY_KEY`) for tools and MCP servers without pasting them into chat.
+- **Secrets**: store API keys and environment variables (`$env:MY_KEY`) for tools and MCP servers without pasting them into chat. A command only receives the secrets it names or explicitly requests.
 - **Verification / Confirmation**: turn on confirmation mode to approve sensitive actions before they run.
 
 ---

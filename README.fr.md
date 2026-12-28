@@ -199,7 +199,7 @@ Dans la barre d'action d'une conversation :
 - **Mémoire** : consultez, modifiez ou supprimez les faits mémorisés entre les conversations.
 - **Skills** : activez/désactivez les skills embarqués ou créez les vôtres.
 - **MCP** : activez/désactivez les serveurs du catalogue ou ajoutez vos propres serveurs MCP (stdio ou SSE).
-- **Secrets** : stockez des clés API ou variables d'environnement (`$env:MA_CLE`) réutilisables par les outils et serveurs MCP sans jamais les écrire dans le chat.
+- **Secrets** : stockez des clés API ou variables d'environnement (`$env:MA_CLE`) réutilisables par les outils et serveurs MCP sans jamais les écrire dans le chat. Une commande ne reçoit que les secrets qu'elle cite ou demande explicitement.
 - **Vérification / Confirmation** : activez le mode confirmation pour valider manuellement les actions sensibles avant qu'elles ne s'exécutent.
 
 ---

@@ -3,6 +3,7 @@ import * as fsSync from 'fs';
 import path from 'path';
 import { execFile } from 'child_process';
 import { getSecretsEnv } from '../../../secrets/service';
+import { buildCommandEnv, withheldSecretsHint } from '../../../secrets/command-env';
 
 const UTF8_PREAMBLE =
   '[Console]::OutputEncoding = [System.Text.Encoding]::UTF8; ' +
@@ -192,6 +193,7 @@ async function toolRunCommand(args: Record<string, unknown>, workspaceDir: strin
   const cwd = typeof args.cwd === 'string' && args.cwd.trim() ? args.cwd.trim() : workspaceDir;
   const requestedTimeout = typeof args.timeout_ms === 'number' ? args.timeout_ms : DEFAULT_TIMEOUT_MS;
   const timeoutMs = Math.min(Math.max(requestedTimeout, 1000), MAX_TIMEOUT_MS);
+  const { env, withheld } = buildCommandEnv(command, args.secrets, getSecretsEnv());
 
   return new Promise<string>((resolve) => {
     execFile(
@@ -201,7 +203,7 @@ async function toolRunCommand(args: Record<string, unknown>, workspaceDir: strin
         cwd,
         timeout: timeoutMs,
         maxBuffer: 20 * 1024 * 1024,
-        env: { ...process.env, ...getSecretsEnv() }
+        env
       },
       (error, stdout, stderr) => {
         const out = [stdout?.trim(), stderr?.trim()].filter(Boolean).join('\n');
@@ -210,7 +212,8 @@ async function toolRunCommand(args: Record<string, unknown>, workspaceDir: strin
           return;
         }
         const exitCode = typeof error?.code === 'number' ? error.code : error ? 1 : 0;
-        resolve(`[exit code: ${exitCode}]\n${out || '(no output)'}`);
+        const hint = exitCode === 0 ? '' : withheldSecretsHint(out, withheld);
+        resolve(`[exit code: ${exitCode}]\n${out || '(no output)'}${hint}`);
       }
     );
   });
