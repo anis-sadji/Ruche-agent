@@ -11,8 +11,10 @@
 // from TypeScript's compiler entirely, so Node's own module loader handles
 // it as a genuine native dynamic import. Type-only imports are unaffected
 // (erased at compile time, never actually require()'d).
+// @ts-ignore -- not installed by the light install, see scripts/install-light.js
 import type { Llama, LlamaModel, LlamaContext, LlamaContextSequence, ChatHistoryItem, LlamaChat } from 'node-llama-cpp';
 
+// @ts-ignore -- not installed by the light install, see scripts/install-light.js
 const importNodeLlamaCpp = new Function('return import("node-llama-cpp")') as () => Promise<typeof import('node-llama-cpp')>;
 
 // True in-process inference: no Ollama, no external server, no HTTP hop --
@@ -198,7 +200,7 @@ export async function generateLocalChat(
       // logged, since there's nothing more useful to do with it.
       stale?.context
         .dispose()
-        .catch((disposeErr) => console.error('Failed to dispose abandoned local model context:', disposeErr));
+        .catch((disposeErr: unknown) => console.error('Failed to dispose abandoned local model context:', disposeErr));
     }
     throw e;
   }

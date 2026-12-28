@@ -107,11 +107,11 @@ N'installe pas les runtimes IA embarqués lourds (`node-llama-cpp`, `@xenova/tra
 - **Windows (double-clic)** : `install-light.bat`
 - **PowerShell** :
   ```powershell
-  cd backend-node; npm install --omit=optional; cd ..\frontend-svelte; npm install; cd ..
+  cd backend-node; npm run install:light; cd ..\frontend-svelte; npm install; cd ..
   ```
 - **Bash (macOS / Linux)** :
   ```bash
-  (cd backend-node && npm install --omit=optional) && (cd frontend-svelte && npm install)
+  (cd backend-node && npm run install:light) && (cd frontend-svelte && npm install)
   ```
 
 ### Option 2 : Installation globale / complète (~5 Go)

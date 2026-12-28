@@ -80,6 +80,7 @@ let embedderPromise: Promise<any> | null = null;
 async function getEmbedder(): Promise<any> {
   if (!embedderPromise) {
     embedderPromise = (async () => {
+      // @ts-ignore -- not installed by the light install, see scripts/install-light.js
       const { pipeline, env } = await import('@xenova/transformers');
       env.cacheDir = path.join(__dirname, '..', 'embedding') + path.sep;
       return pipeline('feature-extraction', EMBEDDING_MODEL);
