@@ -10,7 +10,7 @@
 ---
 ## Démo
 
-https://github.com/user-attachments/assets/6fa17455-92c0-49fc-8d52-c6dc18e1daa1
+https://github.com/user-attachments/assets/ba0cbed9-121e-4760-acaa-a9f9e79f11e0
 
 *Enregistrée en local sur un modèle 31B : analyse d'un croquis à main levée, diagramme généré sans IA visuelle, et PDF détaillé créé en local avec lien direct dans le chat.*
 ## À propos
