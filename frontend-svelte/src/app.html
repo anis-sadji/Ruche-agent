@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<meta name="text-scale" content="scale" />
+		<title>Ruche Agent</title>
+		<!-- Applies the saved theme/accent before first paint, so it survives a
+		     hard refresh instead of racing the JS bundle. The backend
+		     (via /api/v1/settings) is the source of truth once the app loads;
+		     this is only a same-device cache for the very first frame. -->
+		<script>
+			(function () {
+				try {
+					var root = document.documentElement;
+					var rawLight = localStorage.getItem('theme-light');
+					var light = rawLight === null ? true : rawLight === 'true';
+					root.setAttribute('data-theme', light ? 'light' : 'dark');
+					var accent = localStorage.getItem(light ? 'accent-light' : 'accent-dark');
+					if (light && (accent === '#ea580c' || accent === '#FFB820' || accent === '#e8a817')) {
+						accent = '#F4B400';
+						localStorage.removeItem('accent-light');
+					}
+					if (!light && accent === '#FFB820') {
+						accent = '#c9b974';
+						localStorage.removeItem('accent-dark');
+					}
+					if (accent) root.style.setProperty('--app-primary', accent);
+				} catch (e) {}
+			})();
+		</script>
+		%sveltekit.head%
+	</head>
+	<body data-sveltekit-preload-data="hover">
+		<div style="display: contents">%sveltekit.body%</div>
+	</body>
+</html>

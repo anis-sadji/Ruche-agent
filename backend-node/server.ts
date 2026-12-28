@@ -1,0 +1,46 @@
+import dotenv from 'dotenv';
+dotenv.config();
+import express from 'express';
+import cors from 'cors';
+import http from 'http';
+import './db'; // ensures schema exists before anything else runs
+
+import { router as conversationRoutes } from './conversations/routes';
+import { router as settingsRoutes } from './settings/routes';
+import { router as skillsRoutes } from './skills/routes';
+import { router as memoryRoutes } from './memory/routes';
+import { router as mcpRoutes } from './mcp/routes';
+import { router as secretsRoutes } from './secrets/routes';
+import { router as voiceRoutes } from './voice/routes';
+import { router as authRoutes } from './auth/routes';
+import { initWebSocket } from './websocket';
+import { warmupEmbedder } from './agent/vector-search';
+
+const app = express();
+const server = http.createServer(app);
+
+app.use(cors({ origin: true, credentials: true }));
+app.use(express.json({ limit: '10mb' }));
+
+app.get('/health', (req, res) => res.json({ status: 'ok' }));
+
+app.use('/api/conversations', conversationRoutes);
+app.use('/api/settings', settingsRoutes);
+app.use('/api/skills', skillsRoutes);
+app.use('/api/memory', memoryRoutes);
+app.use('/api/mcp-servers', mcpRoutes);
+app.use('/api/secrets', secretsRoutes);
+app.use('/api/voice', voiceRoutes);
+app.use('/api/auth', authRoutes);
+
+initWebSocket(server);
+
+const PORT = process.env.PORT || 3010;
+server.listen(PORT, () => {
+  console.log(`Node backend listening on http://localhost:${PORT}`);
+});
+
+// bge-m3's cold load takes ~150s -- start it now, in the background, so it's
+// already resolved by the time tool/skill relevance search needs it on the
+// first real message, instead of stalling that message for 2+ minutes.
+warmupEmbedder();

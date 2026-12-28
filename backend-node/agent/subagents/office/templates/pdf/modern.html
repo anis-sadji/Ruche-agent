@@ -1,0 +1,121 @@
+<html>
+<head>
+<style>
+  * { box-sizing: border-box; }
+  /* Same fix as corporate.html -- see its own comment for why: a real
+     @page margin for consistent insets on every page; the cover no
+     longer bleeds to the true edge via negative margins (a real
+     screenshot showed clipped title text from that approach), it now
+     just sits inside the same page margin as everything else. */
+  @page { size: A4; margin: 80px 62px; }
+  body {
+    font-family: "Segoe UI", -apple-system, Helvetica, Arial, sans-serif;
+    color: #27272A;
+    font-size: 10.5pt;
+    margin: 0;
+    padding: 0;
+  }
+  .cover {
+    background: linear-gradient(120deg, #2563EB 0%, #1D4ED8 100%);
+    color: #FFFFFF;
+    padding: 30px 38px 28px 38px;
+    margin: 0 0 30px 0;
+    border-radius: 8px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .cover .eyebrow {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 9.5pt;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: #BFDBFE;
+    font-weight: 600;
+  }
+  .cover h1 { margin: 6px 0 0 0; font-size: 25pt; font-weight: 700; line-height: 1.2; }
+  .cover p.subtitle { margin: 6px 0 0 0; font-size: 12pt; color: #DBEAFE; font-weight: 300; }
+  .cover .accent-line { width: 48px; height: 3px; background: #FFFFFF; opacity: 0.7; border-radius: 2px; margin-top: 14px; }
+
+  h1.section, h2.section, h3.section {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    font-weight: 600;
+    break-after: avoid;
+    break-inside: avoid;
+  }
+  h1.section { color: #2563EB; font-size: 15.5pt; margin: 24px 0 10px 0; }
+  h2.section { color: #1D4ED8; font-size: 12.5pt; margin: 18px 0 8px 0; }
+  h3.section { color: #27272A; font-size: 11pt; margin: 14px 0 6px 0; }
+  .section-icon { flex: none; display: flex; }
+  .section-icon svg { width: 17px; height: 17px; }
+  h2.section .section-icon svg { width: 14px; height: 14px; }
+
+  p.body-text { font-size: 10.5pt; line-height: 1.6; margin: 0 0 11px 0; color: #3F3F46; }
+
+  ul.bullets { list-style: none; margin: 4px 0 15px 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+  ul.bullets li { display: flex; align-items: flex-start; gap: 10px; font-size: 10.5pt; line-height: 1.45; }
+  ul.bullets li .bullet-dot {
+    flex: none; width: 8px; height: 8px; border-radius: 2px;
+    background: #1D4ED8; margin-top: 5px; transform: rotate(45deg);
+  }
+
+  table.data { width: 100%; border-collapse: collapse; margin: 9px 0 17px 0; border-radius: 10px; overflow: hidden; box-shadow: 0 2px 8px rgba(37,99,235,0.1); }
+  table.data th { background: #2563EB; color: #FFFFFF; padding: 10px 13px; text-align: left; font-size: 9pt; letter-spacing: 0.03em; text-transform: uppercase; font-weight: 600; }
+  table.data td { padding: 10px 13px; font-size: 10pt; border-bottom: 1px solid #E5EDFB; }
+  table.data tr:last-child td { border-bottom: none; }
+  tr.zebra td { background: #EFF6FF; }
+  tr.total td { background: #DBEAFE; font-weight: 700; border-top: 2px solid #2563EB; }
+
+  .callout {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    background: #EFF6FF;
+    border-radius: 10px;
+    padding: 14px 17px;
+    margin: 13px 0;
+    break-inside: avoid;
+  }
+  .callout .callout-icon { flex: none; display: flex; margin-top: 1px; color: #2563EB; }
+  .callout .callout-icon svg { width: 17px; height: 17px; }
+  .callout .callout-text { font-size: 10.5pt; font-weight: 600; color: #1E3A8A; line-height: 1.45; }
+
+  .stats-row { display: flex; gap: 15px; margin: 15px 0 20px 0; break-inside: avoid; }
+  .stats-row .stat-card {
+    flex: 1;
+    background: #FFFFFF;
+    border: 1.5px solid #E5EDFB;
+    border-top: 4px solid #2563EB;
+    border-radius: 12px;
+    padding: 17px 12px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+    text-align: center;
+    box-shadow: 0 3px 10px rgba(37,99,235,0.08);
+    break-inside: avoid;
+  }
+  .stats-row .stat-card:nth-child(2) { border-top-color: #1D4ED8; }
+  .stats-row .stat-card:nth-child(3) { border-top-color: #1E3A8A; }
+  .stats-row .stat-card:nth-child(4) { border-top-color: #475569; }
+  .stats-row .stat-card:nth-child(5) { border-top-color: #0F172A; }
+  .stat-card .stat-icon svg { width: 19px; height: 19px; color: #2563EB; }
+  .stat-card .stat-value { font-size: 16pt; font-weight: 800; color: #1E3A8A; }
+  .stat-card .stat-label { font-size: 8pt; color: #64748B; letter-spacing: 0.03em; text-transform: uppercase; }
+</style>
+</head>
+<body>
+<div class="cover">
+  <div class="eyebrow">Rapport</div>
+  <h1>{{TITLE}}</h1>
+  {{SUBTITLE_BLOCK}}
+  <div class="accent-line"></div>
+</div>
+{{BODY}}
+</body>
+</html>

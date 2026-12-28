@@ -1,0 +1,84 @@
+# Dependencies
+node_modules/
+**/node_modules/
+.pnp
+.pnp.js
+
+# Build outputs
+dist/
+build/
+**/dist/
+**/build/
+.svelte-kit/
+.output/
+
+# Environment & secrets
+.env
+.env.*
+!.env.example
+!.env.test
+.envrc
+config.toml
+config.toml_
+config.toml.bak
+
+# Local AI models, caches & large binaries (~5 GB total)
+backend-node/models/
+backend-node/embedding/
+backend-node/ocr-cache/
+backend-node/vendor/
+*.gguf
+*.onnx
+*.traineddata
+
+# Local databases & runtime data
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+*.sqlite3
+.sessions/
+.eval_sessions/
+
+# Logs
+logs/
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# Assistant / IDE local state
+.claude/
+.agents/
+.vscode/
+.idea/
+.cursorignore
+.rooignore
+.clineignore
+.windsurfignore
+.cursorrules
+.roorules
+.clinerules
+.windsurfrules
+.cursor/rules
+.roo/rules
+.cline/rules
+.windsurf/rules
+
+# Python caches (if running helper scripts)
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# OS & temporary files
+.DS_Store
+Thumbs.db
+*~
+output/
+workspace/
+_test_workspace/
+_test_files_tmp/
+test-results/
+debug/
+cache/

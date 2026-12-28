@@ -1,0 +1,15 @@
+License: PolyForm Noncommercial License 1.0.0
+SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+
+Official license text:
+https://polyformproject.org/licenses/noncommercial/1.0.0/
+
+Summary (non-binding — refer to the official license text above):
+- You may view, use, copy, modify, and distribute this software for
+  noncommercial purposes (personal, educational, research, hobby, etc.).
+- Commercial use is strictly prohibited without prior written permission
+  from the copyright holder.
+- All required copyright and license notices must be preserved.
+
+Note: Third-party dependencies, bundled skills, and locale files remain
+subject to their own respective licenses (e.g., MIT).
