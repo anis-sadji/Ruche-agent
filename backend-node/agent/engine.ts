@@ -6,7 +6,13 @@ import { connectMcpServers } from './mcp';
 import { getRelevantSkills } from './skill-relevance';
 import { relevantToolNames } from './tool-relevance';
 import { getRelevantPastConversations, conversationContinuityPromptBlock } from './conversation-relevance';
-import { scrubSecrets } from './secret-scrub';
+import {
+  HIDDEN_SECRET,
+  containsHiddenSecret,
+  createSecretStreamMasker,
+  hideSecretsInToolResults,
+  scrubSecrets
+} from './secret-scrub';
 import {
   UNTRUSTED_DATA_SECURITY_RULE,
   buildSecurityConfirmationReason,
@@ -1542,6 +1548,17 @@ export async function runAgentTurn(opts: RunTurnOptions): Promise<void> {
   // instead of silently returning nothing. (Declared up near mcp, before
   // this try block -- see that doc comment.)
 
+  // Live text goes through the same masking as final messages, see
+  // createSecretStreamMasker for why it can lag a few characters behind.
+  function maskedDeltaEmitter(roleLabel: string | undefined): { push: (delta: string) => void; flush: () => void } {
+    const masker = createSecretStreamMasker();
+    const emit = (content: string): void => {
+      if (!content) return;
+      onEvent({ kind: 'StreamingDeltaEvent', source: 'agent', content, reasoning_content: null, agent_role: roleLabel });
+    };
+    return { push: (delta) => emit(masker.push(delta)), flush: () => emit(masker.flush()) };
+  }
+
   // One-off, tool-less call used by the Planner and Judge roles below
   // (orchestration: 'decompose' | 'team') -- a lightweight system prompt of
   // its own, not the full tool-catalog one `messages` carries, since neither
@@ -1550,6 +1567,7 @@ export async function runAgentTurn(opts: RunTurnOptions): Promise<void> {
   // the caller to fold into the next pass's context.
   async function runRolePass(roleLabel: 'planner' | 'judge', systemPrompt: string): Promise<string> {
     const roleMessages: ChatMessage[] = [{ role: 'system', content: systemPrompt }, ...opts.history];
+    const deltas = maskedDeltaEmitter(roleLabel);
     const { content } = await streamChat({
       provider: opts.provider,
       baseUrl,
@@ -1557,12 +1575,11 @@ export async function runAgentTurn(opts: RunTurnOptions): Promise<void> {
       apiKey,
       messages: roleMessages,
       tools: null,
-      onDelta: (delta) => {
-        onEvent({ kind: 'StreamingDeltaEvent', source: 'agent', content: delta, reasoning_content: null, agent_role: roleLabel });
-      },
+      onDelta: deltas.push,
       abortSignal,
       conversationId: opts.conversationId
     });
+    deltas.flush();
     const text = stripThoughtTags(content).trim();
     onEvent({
       id: randomUUID(),
@@ -2118,26 +2135,22 @@ export async function runAgentTurn(opts: RunTurnOptions): Promise<void> {
       if (abortSignal.aborted) throw new Error('Interrupted by user');
 
       lastStreamedPartial = '';
+      const deltas = maskedDeltaEmitter(roleLabel);
       const { content, toolCalls } = await streamChat({
         provider: opts.provider,
         baseUrl,
         model,
         apiKey,
-        messages: pruneToolResultsForContext(loopMessages),
+        messages: pruneToolResultsForContext(hideSecretsInToolResults(loopMessages)),
         tools: nativeTools,
         onDelta: (delta) => {
           lastStreamedPartial += delta;
-          onEvent({
-            kind: 'StreamingDeltaEvent',
-            source: 'agent',
-            content: delta,
-            reasoning_content: null,
-            agent_role: roleLabel
-          });
+          deltas.push(delta);
         },
         abortSignal,
         conversationId: opts.conversationId
       });
+      deltas.flush();
 
       const promptBasedCall = planMode || nativeToolCalling ? null : parsePromptBasedToolCall(content);
       const rawToolCalls = nativeToolCalling ? toolCalls : promptBasedCall ? [{ function: promptBasedCall }] : [];
@@ -3023,6 +3036,28 @@ export async function runAgentTurn(opts: RunTurnOptions): Promise<void> {
             lastToolResult = hint;
             continue;
           }
+        }
+
+        // The model only ever saw a placeholder for stored secrets (see
+        // hideSecretsInToolResults). Rewriting a file it has just read would
+        // replace the real key with that placeholder, so stop the call here.
+        if (isHighImpactTool(toolName, isMcp) && containsHiddenSecret(args)) {
+          const hint =
+            `Refused: the arguments contain ${HIDDEN_SECRET}, a placeholder for a secret the user has stored. ` +
+            'Using it would overwrite or replace the real value. Edit only the other parts of the file, reference ' +
+            'the secret by name in commands ($env:NAME), or leave it out.';
+          onEvent({
+            id: randomUUID(),
+            timestamp: new Date().toISOString(),
+            kind: 'ObservationEvent',
+            source: 'environment',
+            agent_role: roleLabel,
+            action_id: actionId,
+            observation: { kind: 'FileEditorObservation', content: [{ type: 'text', text: hint }] }
+          });
+          loopMessages.push({ role: 'tool', content: hint, tool_call_id: actionId });
+          lastToolResult = hint;
+          continue;
         }
 
         if (opts.confirmationMode || toolName === 'authenticate_provider' || injectionGuardActive) {

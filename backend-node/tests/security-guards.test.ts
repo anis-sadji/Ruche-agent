@@ -114,7 +114,11 @@ try {
   // Load DB-backed modules only after redirecting HOME/USERPROFILE.
   const { db } = require('../db') as typeof import('../db');
   const {
+    HIDDEN_SECRET,
     clearSecretScrubCache,
+    containsHiddenSecret,
+    createSecretStreamMasker,
+    hideSecretsInToolResults,
     scrubSecrets,
     scrubSecretsWithValues
   } = require('../agent/secret-scrub') as typeof import('../agent/secret-scrub');
@@ -156,6 +160,41 @@ try {
     assert.strictEqual(scrubSecrets(`token=${fakeSecret}`), 'token=[REDACTED]');
     clearSecretScrubCache();
     assert.strictEqual(scrubSecrets(`token=${fakeSecret}`), `token=${fakeSecret}`);
+  });
+
+  test('hideSecretsInToolResults masks tool results only and does not mutate the conversation', () => {
+    const secret = 'ghp_TestSecretValue1234567890';
+    const messages = [
+      { role: 'user' as const, content: `my key is ${secret}` },
+      { role: 'tool' as const, content: `GITHUB_TOKEN=${secret}`, tool_call_id: 'a' }
+    ];
+    const hidden = hideSecretsInToolResults(messages, [secret]);
+    assert.strictEqual(hidden[0].content, `my key is ${secret}`);
+    assert.strictEqual(hidden[1].content, `GITHUB_TOKEN=${HIDDEN_SECRET}`);
+    assert.strictEqual(hidden[1].tool_call_id, 'a');
+    assert.strictEqual(messages[1].content, `GITHUB_TOKEN=${secret}`);
+  });
+
+  test('containsHiddenSecret spots the placeholder in nested arguments, not ordinary text', () => {
+    assert.strictEqual(containsHiddenSecret({ path: '.env', content: `A=1\nKEY=${HIDDEN_SECRET}` }), true);
+    assert.strictEqual(containsHiddenSecret({ edits: [{ text: HIDDEN_SECRET }] }), true);
+    assert.strictEqual(containsHiddenSecret({ content: 'log: [REDACTED]' }), false);
+    assert.strictEqual(containsHiddenSecret(undefined), false);
+  });
+
+  test('createSecretStreamMasker masks secrets however the text is split', () => {
+    const secrets = ['sk-test-1234', 'sk-test-1234-longer', 'token-abcdef'];
+    const text = 'a sk-test-1234-longer b sk-test-1234 c sk-test- d token-abcdef';
+    const expected = 'a [REDACTED] b [REDACTED] c sk-test- d [REDACTED]';
+    for (let size = 1; size <= text.length; size++) {
+      const masker = createSecretStreamMasker(secrets);
+      let out = '';
+      for (let i = 0; i < text.length; i += size) out += masker.push(text.slice(i, i + size));
+      assert.strictEqual(out + masker.flush(), expected);
+    }
+    const plain = createSecretStreamMasker([]);
+    assert.strictEqual(plain.push('immediate'), 'immediate');
+    assert.strictEqual(plain.flush(), '');
   });
 
   // 4. mcp.ts buildEnvForServer()
