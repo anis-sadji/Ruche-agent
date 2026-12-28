@@ -13,6 +13,7 @@ import { createExtractorFromData } from 'node-unrar-js';
 import sharp from 'sharp';
 import Tesseract from 'tesseract.js';
 import { getSecretsEnv } from '../secrets/service';
+import { buildCommandEnv, withheldSecretsHint } from '../secrets/command-env';
 import { db } from '../db';
 import { getBundledSkills } from './bundled-skills';
 import { addMemoryEntry, listMemoryEntries, replaceMemoryEntry, removeMemoryEntry, type MemoryKind } from './memory-store';
@@ -428,7 +429,14 @@ export const TOOL_DEFINITIONS: ToolDef[] = [
       parameters: {
         type: 'object',
         properties: {
-          command: { type: 'string', description: 'The command to run.' }
+          command: { type: 'string', description: 'The command to run.' },
+          secrets: {
+            type: 'array',
+            items: { type: 'string' },
+            description:
+              'Names of stored secrets a script or program reads from its environment on its own. Not needed for ' +
+              'secrets the command already names, e.g. $env:MY_KEY. Request only what the task requires.'
+          }
         },
         required: ['command']
       }
@@ -2651,6 +2659,7 @@ export async function runTool(
       if (officeDeleteWarning) return officeDeleteWarning;
       const popupWarning = guiPopupWarning(command);
       if (popupWarning) return popupWarning;
+      const { env, withheld } = buildCommandEnv(command, args.secrets, getSecretsEnv());
       return await new Promise<string>((resolve, reject) => {
         execFile(
           'powershell.exe',
@@ -2661,8 +2670,9 @@ export async function runTool(
             maxBuffer: 10 * 1024 * 1024,
             // User-defined secrets (Settings > Secrets) are exposed as env
             // vars here so a command can reference $env:NAME without the
-            // value ever appearing in chat history or a skill file.
-            env: { ...process.env, ...getSecretsEnv() },
+            // value ever appearing in chat history or a skill file. Only the
+            // ones this command needs, see buildCommandEnv.
+            env,
             // Forceful stop: killed via SIGTERM the instant the signal
             // fires, not just abandoned while it keeps running in the
             // background -- see engine.ts's abortSignal wiring.
@@ -2688,7 +2698,7 @@ export async function runTool(
                 resolve(`Command failed: ${error.message}`);
               }
             } else {
-              resolve(out || '(no output)');
+              resolve((out || '(no output)') + (error ? withheldSecretsHint(out, withheld) : ''));
             }
           }
         );

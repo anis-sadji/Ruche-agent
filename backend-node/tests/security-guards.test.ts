@@ -16,6 +16,7 @@ import {
   isLoopbackOrigin,
   isTrustedRequest
 } from '../network-guard';
+import { buildCommandEnv, withheldSecretsHint } from '../secrets/command-env';
 import {
   createTurnTaintState,
   detectPromptInjection,
@@ -234,6 +235,35 @@ try {
     const notionOverride = buildEnvForServer('notion', allSecrets, []);
     assert.strictEqual(notionOverride.NOTION_TOKEN, undefined);
     assert.strictEqual(notionOverride.OPENAPI_MCP_HEADERS, undefined);
+  });
+
+  // 5. command-env.ts
+  test('buildCommandEnv passes only the secrets a command names or requests', () => {
+    const secrets = { MY_KEY: 'v1', MY_KEY_2: 'v2', OTHER_TOKEN: 'v3' };
+    const base = { PATH: '/bin', GOOGLE_CLIENT_SECRET: 'app-credential' };
+    const names = (command: string, requested?: unknown) => {
+      const { env } = buildCommandEnv(command, requested, secrets, base);
+      return Object.keys(env).sort();
+    };
+
+    assert.deepStrictEqual(names('Get-ChildItem env:'), ['PATH']);
+    for (const command of ['echo $env:MY_KEY', 'echo ${env:my_key}', 'echo %MY_KEY%', 'node -e "process.env.MY_KEY"']) {
+      assert.deepStrictEqual(names(command), ['MY_KEY', 'PATH']);
+    }
+    assert.deepStrictEqual(names('echo $env:MY_KEY_2'), ['MY_KEY_2', 'PATH']);
+    assert.deepStrictEqual(names('echo NOT_MY_KEY'), ['PATH']);
+    assert.deepStrictEqual(names('python bot.py', ['OTHER_TOKEN', 'UNKNOWN']), ['OTHER_TOKEN', 'PATH']);
+    assert.deepStrictEqual(names('python bot.py', 'OTHER_TOKEN'), ['PATH']);
+    assert.deepStrictEqual(names('echo $env:GOOGLE_CLIENT_SECRET'), ['GOOGLE_CLIENT_SECRET', 'PATH']);
+    assert.strictEqual(base.GOOGLE_CLIENT_SECRET, 'app-credential');
+  });
+
+  test('withheldSecretsHint names only the missing secrets the output mentions, never their values', () => {
+    const { withheld } = buildCommandEnv('python bot.py', undefined, { BOT_TOKEN: 'hidden-value', OTHER: 'x' }, {});
+    const hint = withheldSecretsHint("KeyError: 'BOT_TOKEN'", withheld);
+    assert.ok(hint.includes('secrets: ["BOT_TOKEN"]'));
+    assert.ok(!hint.includes('OTHER') && !hint.includes('hidden-value'));
+    assert.strictEqual(withheldSecretsHint('SyntaxError', withheld), '');
   });
 
   db.close();

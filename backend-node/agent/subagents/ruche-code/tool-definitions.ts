@@ -100,7 +100,14 @@ export const RUCHE_CODE_TOOL_DEFINITIONS = [
         properties: {
           command: { type: 'string' },
           cwd: { type: 'string', description: 'Working directory. Defaults to the project directory given in your task.' },
-          timeout_ms: { type: 'number', description: 'Defaults to 120000 (2 min), capped at 600000 (10 min) -- raise it for a slow install/build.' }
+          timeout_ms: { type: 'number', description: 'Defaults to 120000 (2 min), capped at 600000 (10 min) -- raise it for a slow install/build.' },
+          secrets: {
+            type: 'array',
+            items: { type: 'string' },
+            description:
+              'Names of stored secrets a script or program reads from its environment on its own. Not needed for ' +
+              'secrets the command already names, e.g. $env:MY_KEY. Request only what the task requires.'
+          }
         },
         required: ['command']
       }
