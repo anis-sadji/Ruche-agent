@@ -45,6 +45,7 @@ let transcriberPromise: Promise<unknown> | null = null;
 async function getTranscriber() {
   if (!transcriberPromise) {
     transcriberPromise = (async () => {
+      // @ts-ignore -- not installed by the light install, see scripts/install-light.js
       const { pipeline } = await import('@huggingface/transformers');
       return pipeline('automatic-speech-recognition', 'Xenova/whisper-base', { dtype: 'q8' });
     })();

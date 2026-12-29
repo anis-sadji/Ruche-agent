@@ -108,11 +108,11 @@ Skips the heavy embedded AI packages (`node-llama-cpp`, `@xenova/transformers`, 
 - **Windows (double-click)**: `install-light.bat`
 - **PowerShell**:
   ```powershell
-  cd backend-node; npm install --omit=optional; cd ..\frontend-svelte; npm install; cd ..
+  cd backend-node; npm run install:light; cd ..\frontend-svelte; npm install; cd ..
   ```
 - **Bash (macOS / Linux)**:
   ```bash
-  (cd backend-node && npm install --omit=optional) && (cd frontend-svelte && npm install)
+  (cd backend-node && npm run install:light) && (cd frontend-svelte && npm install)
   ```
 
 ### Option 2: Full / global install (~5 GB)

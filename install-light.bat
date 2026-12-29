@@ -13,7 +13,7 @@ echo.
 
 echo [1/3] Installation des dependances backend (mode leger)...
 pushd "%~dp0backend-node"
-call npm install --omit=optional
+call npm run install:light
 if errorlevel 1 (
     popd
     echo ERREUR lors de l'installation du backend.
