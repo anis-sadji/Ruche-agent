@@ -8,11 +8,6 @@
 </p>
 
 ---
-## Demo
-
-https://github.com/user-attachments/assets/32dc1953-bb02-476f-954d-bf1fa48b733d
-
-*Recorded locally on a 31B model: to-do list, local Excel file with a direct link in the chat, diagram generated without any image-gen AI, and hand-drawn sketch analysis.*
 
 ## About
 
