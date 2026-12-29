@@ -8,11 +8,7 @@
 </p>
 
 ---
-## Démo
 
-https://github.com/user-attachments/assets/ba0cbed9-121e-4760-acaa-a9f9e79f11e0
-
-*Enregistrée en local sur un modèle 31B : analyse d'un croquis à main levée, diagramme généré sans IA visuelle, et PDF détaillé créé en local avec lien direct dans le chat.*
 ## À propos
 
 **Ruche Agent** est un assistant desktop multi-agents pensé pour l'autonomie et la confidentialité. Utilisé avec un modèle local, **rien ne sort de votre PC** : pas de cloud obligatoire, pas de télémétrie, tout reste stocké chez vous. L'objectif est de retrouver dans une application locale les capacités des grands agents payants : exécution en arrière-plan, création et édition de fichiers, contrôle du bureau Windows, navigation web, e-mails, recherche et plus encore.
