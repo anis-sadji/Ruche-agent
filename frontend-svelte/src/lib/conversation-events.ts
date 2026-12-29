@@ -174,10 +174,6 @@ export function pendingQuestion(e: ProjetYEvent): PendingQuestion | null {
 	};
 }
 
-export function isHighRisk(e: ProjetYEvent): boolean {
-	return e.security_risk === 'HIGH';
-}
-
 export function observationText(e: ProjetYEvent): string {
 	const obs = e.observation as Record<string, unknown> | undefined;
 	if (!obs) return '';
@@ -320,101 +316,6 @@ export type RenderItem =
 	| { kind: 'message'; event: ProjetYEvent }
 	| { kind: 'action'; event: ProjetYEvent; observation: ProjetYEvent | null }
 	| { kind: 'error'; event: ProjetYEvent };
-
-// --- Side-panel derivations (Terminal / Browser / Planner / Tasks tabs) ---
-// These all derive straight from the same event list the chat renders, no
-// separate subscriptions needed -- matches how the old app's tab content
-// reads from the same event store.
-
-function actionKind(e: ProjetYEvent): string {
-	return ((e.action as Record<string, unknown> | undefined)?.kind as string) ?? '';
-}
-
-function observationKind(e: ProjetYEvent): string {
-	return ((e.observation as Record<string, unknown> | undefined)?.kind as string) ?? '';
-}
-
-export function isBashAction(e: ProjetYEvent) {
-	return isActionEvent(e) && ['ExecuteBashAction', 'TerminalAction'].includes(actionKind(e));
-}
-
-export function isBashObservation(e: ProjetYEvent) {
-	return (
-		isObservationEvent(e) && ['ExecuteBashObservation', 'TerminalObservation'].includes(observationKind(e))
-	);
-}
-
-export type TerminalLine = { type: 'input' | 'output'; text: string };
-
-export function extractTerminalLines(events: ProjetYEvent[]): TerminalLine[] {
-	const lines: TerminalLine[] = [];
-	for (const e of events) {
-		if (isBashAction(e)) {
-			const command = (e.action as Record<string, unknown>).command;
-			if (typeof command === 'string') lines.push({ type: 'input', text: command });
-		} else if (isBashObservation(e)) {
-			const text = observationText(e);
-			if (text) lines.push({ type: 'output', text });
-		}
-	}
-	return lines;
-}
-
-export function isBrowserObservation(e: ProjetYEvent) {
-	return isObservationEvent(e) && observationKind(e) === 'BrowserObservation';
-}
-
-export function isBrowserNavigateAction(e: ProjetYEvent) {
-	return isActionEvent(e) && actionKind(e) === 'BrowserNavigateAction';
-}
-
-export type BrowserState = { url: string | null; screenshot: string | null };
-
-export function extractBrowserState(events: ProjetYEvent[]): BrowserState {
-	let url: string | null = null;
-	let screenshot: string | null = null;
-	for (const e of events) {
-		if (isBrowserNavigateAction(e)) {
-			const next = (e.action as Record<string, unknown>).url;
-			if (typeof next === 'string') url = next;
-		} else if (isBrowserObservation(e)) {
-			const obs = e.observation as Record<string, unknown>;
-			if (typeof obs.screenshot_data === 'string') screenshot = obs.screenshot_data;
-		}
-	}
-	return { url, screenshot };
-}
-
-export function isPlanningFileObservation(e: ProjetYEvent) {
-	return isObservationEvent(e) && observationKind(e) === 'PlanningFileEditorObservation';
-}
-
-// Latest PLAN.md path referenced by the agent, if any -- the caller fetches
-// its content via the /file endpoint (this module has no API access).
-export function latestPlanFilePath(events: ProjetYEvent[]): string | null {
-	for (let i = events.length - 1; i >= 0; i -= 1) {
-		if (isPlanningFileObservation(events[i])) {
-			const path = (events[i].observation as Record<string, unknown>).path;
-			if (typeof path === 'string' && path.toUpperCase().endsWith('PLAN.MD')) return path;
-		}
-	}
-	return null;
-}
-
-export type TaskListItem = { title: string; status: 'todo' | 'in_progress' | 'done'; notes?: string };
-
-export function latestTaskList(events: ProjetYEvent[]): TaskListItem[] {
-	for (let i = events.length - 1; i >= 0; i -= 1) {
-		const e = events[i];
-		if (isObservationEvent(e) && observationKind(e) === 'TaskTrackerObservation') {
-			const obs = e.observation as Record<string, unknown>;
-			if (obs.command === 'plan' && Array.isArray(obs.task_list)) {
-				return obs.task_list as TaskListItem[];
-			}
-		}
-	}
-	return [];
-}
 
 export function buildRenderItems(events: ProjetYEvent[]): RenderItem[] {
 	const items: RenderItem[] = [];

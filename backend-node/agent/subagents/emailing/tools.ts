@@ -6,7 +6,6 @@ import * as fsSync from 'fs';
 import * as path from 'path';
 import * as os from 'os';
 import * as crypto from 'crypto';
-import open from 'open';
 
 import { exec, execFile } from 'child_process';
 

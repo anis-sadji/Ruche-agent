@@ -61,10 +61,6 @@ export function saveLlmProfile(
 	return api.post(`/api/settings/profiles/${encodeURIComponent(name)}`, data);
 }
 
-export function activateLlmProfile(name: string): Promise<{ success: boolean }> {
-	return api.post(`/api/settings/profiles/${encodeURIComponent(name)}/activate`, {});
-}
-
 export function deleteLlmProfile(name: string): Promise<{ success: boolean }> {
 	return api.delete(`/api/settings/profiles/${encodeURIComponent(name)}`);
 }
