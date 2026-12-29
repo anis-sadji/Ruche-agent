@@ -89,8 +89,6 @@ async function toolEditFile(args: Record<string, unknown>): Promise<string> {
   return `Edited ${filePath} (${count} occurrence${count > 1 ? 's' : ''} replaced).`;
 }
 
-const DEFAULT_GLOB_EXCLUDE = ['**/node_modules/**', '**/.git/**', '**/dist/**', '**/build/**', '**/.next/**', '**/__pycache__/**'];
-
 function shouldExcludePath(relPath: string): boolean {
   const normalized = relPath.replace(/\\/g, '/');
   return /(^|\/)(node_modules|\.git|dist|build|\.next|__pycache__)(\/|$)/.test(normalized);

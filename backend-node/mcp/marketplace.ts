@@ -665,18 +665,6 @@ export function listCatalog(): CatalogServer[] {
   return CATALOG;
 }
 
-export function searchCatalog(query: string): CatalogServer[] {
-  const q = query.trim().toLowerCase();
-  if (!q) return CATALOG;
-  return CATALOG.filter(
-    (s) =>
-      s.displayName.toLowerCase().includes(q) ||
-      s.description.toLowerCase().includes(q) ||
-      s.qualifiedName.includes(q) ||
-      s.keywords.some((k) => k.includes(q))
-  );
-}
-
 export function getCatalogServer(qualifiedName: string): CatalogServer | undefined {
   return CATALOG.find((s) => s.qualifiedName === qualifiedName);
 }

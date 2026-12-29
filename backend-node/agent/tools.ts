@@ -22,7 +22,6 @@ import { scrubSecrets } from './secret-scrub';
 import { DATA_DIR } from '../data-dir';
 import { OFFICE_APP_TOOL_NAMES } from './subagents/office';
 import { runOfficeAppTool } from './subagents/office/tools';
-import { OFFICE_TOOL_DEFINITIONS } from './subagents/office/tool-definitions';
 
 import { EMAILING_APP_TOOL_NAMES } from './subagents/emailing';
 import { runEmailingTool } from './subagents/emailing/tools';
@@ -1727,33 +1726,9 @@ async function placeIcon(name: string, x: number, y: number, size: number, color
   return `<g transform="translate(${x},${y}) scale(${scale})" color="${color}" stroke="currentColor" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${inner}</g>`;
 }
 
-// Standalone version of placeIcon -- that one builds an inline <g> fragment
-// meant to be embedded inside a larger hand-built SVG (the infographic
-// PNG); this wraps the same icon markup in its own complete <svg> document
-// and rasterizes it, for callers that need one self-contained icon FILE
-// (e.g. PowerPoint's add_picture, which needs a real image path on disk,
-// not an SVG fragment). Same lucide-static source, same offline/free
-// constraint as the infographic tool -- no new icon set, no new dependency.
-export async function renderIconPngBuffer(name: string, color: string, sizePx: number): Promise<Buffer> {
-  const inner = await loadIconMarkup(name);
-  const safeInner = inner || (await loadIconMarkup(INFOGRAPHIC_FALLBACK_ICON));
-  const svg =
-    `<svg xmlns="http://www.w3.org/2000/svg" width="${sizePx}" height="${sizePx}" viewBox="0 0 24 24" ` +
-    `color="${color}" stroke="currentColor" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${safeInner}</svg>`;
-  return sharp(Buffer.from(svg), { density: 192 }).png().toBuffer();
-}
-
 // No SVG auto-wrap -- splits on word boundaries to fit a rough
 // characters-per-line budget (good enough for this app's own short
 // label/description text, not meant to handle arbitrary long prose).
-// Rough average-char-width heuristic (Segoe UI/Arial) used only to size the
-// infographic canvas to its actual content -- not exact glyph metrics, but
-// close enough to stop a short line of text from being stranded in a canvas
-// sized for a much longer one.
-function estimateTextWidth(text: string, fontSize: number, bold = false): number {
-  return text.length * fontSize * (bold ? 0.6 : 0.52);
-}
-
 function wrapText(text: string, maxCharsPerLine: number): string[] {
   const words = text.split(/\s+/).filter(Boolean);
   const lines: string[] = [];

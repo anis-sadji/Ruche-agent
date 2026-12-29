@@ -303,26 +303,6 @@ function formatExecError(e: unknown): string {
   return detail || (e instanceof Error ? e.message : String(e));
 }
 
-function formatExcelCellValue(value: ExcelJS.CellValue): string {
-  if (value === null || value === undefined) return '';
-  if (value instanceof Date) return value.toISOString();
-  if (typeof value === 'object') {
-    const v = value as unknown as Record<string, unknown>;
-    if (Array.isArray((v as { richText?: unknown }).richText)) {
-      return ((v as { richText: Array<{ text?: string }> }).richText).map((t) => t.text ?? '').join('');
-    }
-    if ('formula' in v) {
-      const result = 'result' in v ? ` (=${String((v as { result?: unknown }).result)})` : '';
-      return `=${String((v as { formula: unknown }).formula)}${result}`;
-    }
-    if ('text' in v) return String((v as { text: unknown }).text);
-    if ('error' in v) return `#ERROR: ${String((v as { error: unknown }).error)}`;
-    return JSON.stringify(v);
-  }
-  return String(value);
-}
-
-
 export async function readExcel(filePath: string, sheetName?: string): Promise<string> {
   const scriptPath = path.join(path.dirname(filePath), 'read_excel.py');
   const pyScript = `
@@ -1827,19 +1807,6 @@ if __name__ == '__main__':
 }
 
 
-// Word/PowerPoint's default look already comes from their own bundled
-// document theme (docx/python-pptx's default Heading style carries an
-// accent color and larger bold font automatically, with zero color params
-// set) -- a PDF built by pdfkit has no such built-in theme, every pixel is
-// drawn by hand, so "no color specified" previously meant literally plain
-// black text throughout, the one format visibly less finished than the
-// other two. Explicit user report: PDF needs "un minimum présentable comme
-// word, ppt". Title/headings now default to this accent color instead of
-// black when the caller doesn't ask for a specific one -- matches tier 2 of
-// the three-tier styling rule (new content, no preference stated -> give a
-// presentable default) -- body text (paragraphs/bullets/table rows) stays
-// plain black, same as normal document body text under a real heading style.
-const PRESENTABLE_ACCENT_COLOR = '1F3864';
 // Same palette used by the PowerPoint engine's own STAT_CARD_COLORS (that
 // one lives inside a generated Python script string, this is the TS-side
 // equivalent for Word/PDF's own stat-card sections) -- one consistent set
@@ -2738,7 +2705,7 @@ if __name__ == '__main__':
 
   await fs.writeFile(scriptPath, pyScript, 'utf8');
   try {
-    const { stdout } = await execAsync(`python "${scriptPath}"`);
+    await execAsync(`python "${scriptPath}"`);
     await fs.unlink(scriptPath).catch(()=>{});
     await recordFileCheckpoint(filePath, `Formatage appliqué sur ${range}`, existed, backupPath);
     return `Formatted range ${range} in "${filePath}". ${undoCheckpointNote(existed, backupPath)}`;

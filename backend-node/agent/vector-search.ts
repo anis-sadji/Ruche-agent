@@ -192,8 +192,3 @@ export async function searchSimilar<T = unknown>(
   scored.sort((a, b) => b.score - a.score);
   return scored.slice(0, topK);
 }
-
-export function namespaceSize(namespace: string): number {
-  const row = db.prepare('SELECT COUNT(*) AS n FROM vector_index WHERE namespace = ?').get(namespace) as { n: number };
-  return row.n;
-}
