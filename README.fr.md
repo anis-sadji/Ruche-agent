@@ -132,7 +132,19 @@ Pour le mode 100 % local :
 - **Embeddings locaux** (`Xenova/bge-m3`, ~560 Mo) : téléchargés automatiquement dans `backend-node/embedding/` au premier démarrage en mode complet.
 - **Modèles LLM `.gguf`** : non inclus dans le dépôt. Déposez vos fichiers `.gguf` dans `backend-node/models/` puis choisissez le provider `local` dans l'interface, ou utilisez **Ollama**.
 - **Outils optionnels de sécurité** (pour `call_security_agent`) : `gitleaks`, `osv-scanner`, `bandit` et `uv` / `uvx` peuvent être ajoutés sur votre `PATH` ou dans `backend-node/vendor/`.
-- **Scraping invisible** (pour `call_scraping_agent`) : nécessite Python avec le paquet `crawl4ai` (`pip install crawl4ai`).
+
+### Paquets Python (installation légère et complète)
+
+Certains agents exécutent des scripts Python. Il leur faut Python 3, accessible par la commande `python` dans votre `PATH`, et les paquets ci-dessous. Les scripts d'installation ne les ajoutent pas : installez seulement ceux dont vous avez besoin.
+
+| Pour | Commande |
+|---|---|
+| Office (Word, Excel, PowerPoint) | `pip install openpyxl python-docx docxtpl python-pptx formulas reportlab` |
+| Analyse de fichiers | `pip install pandas lxml openpyxl xlrd pyxlsb odfpy` |
+| Scraping, SEO, prix, recherche approfondie | `pip install crawl4ai beautifulsoup4`, puis `crawl4ai-setup` (installe son navigateur) |
+| OCR des PDF scannés | `pip install pymupdf` |
+| Réseaux sociaux (Telegram) | `pip install telethon` |
+| Contrôle du bureau (Windows uniquement) | `pip install pywinauto` |
 
 ---
 

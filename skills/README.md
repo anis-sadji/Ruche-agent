@@ -140,7 +140,7 @@ Key features:
    - Document CI workflows and checks
    - Include information about code quality standards
    - Maintain up-to-date team practices
-   - Consider using Ruche Agent to generate a comprehensive repo.md (see [Creating a Repository Agent](#creating-a-repository-agent))
+   - Consider using Ruche Agent to generate a comprehensive repo.md
    - YAML frontmatter is optional - files without frontmatter will be loaded with default settings
 
 ### Submission Process

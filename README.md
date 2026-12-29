@@ -133,7 +133,19 @@ Notes for 100% local mode:
 - **Local embeddings** (`Xenova/bge-m3`, ~560 MB): downloaded automatically into `backend-node/embedding/` on first startup in full mode.
 - **GGUF LLM models**: not included in Git. Place your `.gguf` files in `backend-node/models/` and select the `local` provider in the UI, or use **Ollama**.
 - **Optional security binaries** (for `call_security_agent`): `gitleaks`, `osv-scanner`, `bandit`, and `uv` / `uvx` can be placed on your `PATH` or inside `backend-node/vendor/`.
-- **Invisible scraping** (for `call_scraping_agent`): requires Python with `crawl4ai` installed (`pip install crawl4ai`).
+
+### Python packages (light and full install)
+
+Some agents run Python scripts. They need Python 3, available as `python` on your `PATH`, plus the packages below. The install scripts do not add them, so install only the ones you use:
+
+| For | Command |
+|---|---|
+| Office (Word, Excel, PowerPoint) | `pip install openpyxl python-docx docxtpl python-pptx formulas reportlab` |
+| File analysis | `pip install pandas lxml openpyxl xlrd pyxlsb odfpy` |
+| Scraping, SEO, pricing, deep research | `pip install crawl4ai beautifulsoup4`, then `crawl4ai-setup` (installs its browser) |
+| OCR of scanned PDFs | `pip install pymupdf` |
+| Social (Telegram) | `pip install telethon` |
+| Desktop control (Windows only) | `pip install pywinauto` |
 
 ---
 
