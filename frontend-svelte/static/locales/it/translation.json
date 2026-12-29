@@ -1804,6 +1804,7 @@
   "APP$USER_GIT_NAME_LABEL": "Nome",
   "APP$USER_GIT_EMAIL_LABEL": "Email git",
   "APP$ATTACHMENT_ALT": "Allegato",
+  "APP$OPEN_FILE": "Apri file",
   "APP$SCREENSHOT_ALT": "Screenshot",
   "APP$AGENT_THINKING": "Sto pensando…",
   "APP$AGENT_ANALYZING": "Sto analizzando…",

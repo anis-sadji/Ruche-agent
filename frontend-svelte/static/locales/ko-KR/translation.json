@@ -1804,6 +1804,7 @@
   "APP$USER_GIT_NAME_LABEL": "이름",
   "APP$USER_GIT_EMAIL_LABEL": "Git 이메일",
   "APP$ATTACHMENT_ALT": "첨부 파일",
+  "APP$OPEN_FILE": "파일 열기",
   "APP$SCREENSHOT_ALT": "스크린샷",
   "APP$AGENT_THINKING": "생각 중…",
   "APP$AGENT_ANALYZING": "분석 중…",

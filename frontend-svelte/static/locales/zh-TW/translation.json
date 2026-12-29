@@ -1804,6 +1804,7 @@
   "APP$USER_GIT_NAME_LABEL": "姓名",
   "APP$USER_GIT_EMAIL_LABEL": "Git 電子郵件",
   "APP$ATTACHMENT_ALT": "附件",
+  "APP$OPEN_FILE": "開啟檔案",
   "APP$SCREENSHOT_ALT": "螢幕截圖",
   "APP$AGENT_THINKING": "思考中…",
   "APP$AGENT_ANALYZING": "分析中…",

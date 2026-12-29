@@ -1804,6 +1804,7 @@
   "APP$USER_GIT_NAME_LABEL": "Navn",
   "APP$USER_GIT_EMAIL_LABEL": "Git-e-post",
   "APP$ATTACHMENT_ALT": "Vedlegg",
+  "APP$OPEN_FILE": "Åpne fil",
   "APP$SCREENSHOT_ALT": "Skjermbilde",
   "APP$AGENT_THINKING": "Tenker…",
   "APP$AGENT_ANALYZING": "Analyserer…",

@@ -1833,6 +1833,7 @@
   "APP$USER_GIT_NAME_LABEL": "Name",
   "APP$USER_GIT_EMAIL_LABEL": "Git email",
   "APP$ATTACHMENT_ALT": "Attachment",
+  "APP$OPEN_FILE": "Open file",
   "APP$SCREENSHOT_ALT": "Screenshot",
   "APP$AGENT_THINKING": "Thinking…",
   "APP$AGENT_ANALYZING": "Analyzing…",
