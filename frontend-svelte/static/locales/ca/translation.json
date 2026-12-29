@@ -1803,6 +1803,7 @@
   "APP$USER_GIT_NAME_LABEL": "Nom",
   "APP$USER_GIT_EMAIL_LABEL": "Correu git",
   "APP$ATTACHMENT_ALT": "Adjunt",
+  "APP$OPEN_FILE": "Obre el fitxer",
   "APP$SCREENSHOT_ALT": "Captura de pantalla",
   "APP$AGENT_THINKING": "Pensant…",
   "APP$AGENT_ANALYZING": "Analitzant…",

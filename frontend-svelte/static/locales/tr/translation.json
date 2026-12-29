@@ -1806,6 +1806,7 @@
   "APP$USER_GIT_NAME_LABEL": "Ad",
   "APP$USER_GIT_EMAIL_LABEL": "Git e-postası",
   "APP$ATTACHMENT_ALT": "Ek",
+  "APP$OPEN_FILE": "Dosyayı aç",
   "APP$SCREENSHOT_ALT": "Ekran görüntüsü",
   "APP$AGENT_THINKING": "Düşünüyor…",
   "APP$AGENT_ANALYZING": "Analiz ediyor…",

@@ -1803,6 +1803,7 @@
   "APP$USER_GIT_NAME_LABEL": "Ім'я",
   "APP$USER_GIT_EMAIL_LABEL": "Git-пошта",
   "APP$ATTACHMENT_ALT": "Вкладення",
+  "APP$OPEN_FILE": "Відкрити файл",
   "APP$SCREENSHOT_ALT": "Знімок екрана",
   "APP$AGENT_THINKING": "Думає…",
   "APP$AGENT_ANALYZING": "Аналізує…",

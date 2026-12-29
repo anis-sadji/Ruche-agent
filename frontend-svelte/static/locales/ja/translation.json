@@ -1805,6 +1805,7 @@
   "APP$USER_GIT_NAME_LABEL": "名前",
   "APP$USER_GIT_EMAIL_LABEL": "Git メール",
   "APP$ATTACHMENT_ALT": "添付ファイル",
+  "APP$OPEN_FILE": "ファイルを開く",
   "APP$SCREENSHOT_ALT": "スクリーンショット",
   "APP$AGENT_THINKING": "考え中…",
   "APP$AGENT_ANALYZING": "分析中…",

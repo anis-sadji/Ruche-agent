@@ -1804,6 +1804,7 @@
   "APP$USER_GIT_NAME_LABEL": "الاسم",
   "APP$USER_GIT_EMAIL_LABEL": "بريد git الإلكتروني",
   "APP$ATTACHMENT_ALT": "مرفق",
+  "APP$OPEN_FILE": "فتح الملف",
   "APP$SCREENSHOT_ALT": "لقطة شاشة",
   "APP$AGENT_THINKING": "جارٍ التفكير…",
   "APP$AGENT_ANALYZING": "جارٍ التحليل…",
