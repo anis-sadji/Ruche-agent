@@ -1,6 +1,7 @@
 import express from 'express';
 import { db } from '../db';
 import { clearSecretScrubCache } from '../agent/secret-scrub';
+import { saveSecret } from './service';
 
 export const router = express.Router();
 
@@ -14,12 +15,7 @@ router.get('/', (req, res) => {
 router.post('/', (req, res) => {
   const { name, value, description } = req.body ?? {};
   if (!name || !value) return res.status(400).json({ error: 'name and value required' });
-  db.prepare('INSERT OR REPLACE INTO secrets (name, value, description) VALUES (?, ?, ?)').run(
-    name,
-    value,
-    description ?? null
-  );
-  clearSecretScrubCache();
+  saveSecret(String(name), String(value), description ?? null);
   res.json({ success: true, name });
 });
 

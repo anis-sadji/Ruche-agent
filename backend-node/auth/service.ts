@@ -1,7 +1,6 @@
 import { google } from 'googleapis';
 import * as msal from '@azure/msal-node';
-import { db } from '../db';
-import { getSecretsEnv } from '../secrets/service';
+import { getSecretsEnv, saveSecret } from '../secrets/service';
 
 const PORT = process.env.PORT || 3010;
 const BASE_URL = process.env.BASE_URL || `http://localhost:${PORT}`;
@@ -37,12 +36,12 @@ export function generateGoogleAuthUrl(state?: string): string {
 export async function handleGoogleCallback(code: string): Promise<void> {
   const oauth2Client = getGoogleOAuthClient();
   const { tokens } = await oauth2Client.getToken(code);
-  if (tokens.access_token) db.prepare("INSERT OR REPLACE INTO secrets (name, value, description) VALUES (?, ?, 'Jeton accès OAuth2 Google')").run('GOOGLE_OAUTH_TOKEN', tokens.access_token);
-  if (tokens.refresh_token) db.prepare("INSERT OR REPLACE INTO secrets (name, value, description) VALUES (?, ?, 'Jeton rafraîchissement Google')").run('GOOGLE_REFRESH_TOKEN', tokens.refresh_token);
+  if (tokens.access_token) saveSecret('GOOGLE_OAUTH_TOKEN', tokens.access_token, 'Jeton accès OAuth2 Google');
+  if (tokens.refresh_token) saveSecret('GOOGLE_REFRESH_TOKEN', tokens.refresh_token, 'Jeton rafraîchissement Google');
 
   oauth2Client.setCredentials(tokens);
   const userInfo = await google.oauth2({ version: 'v2', auth: oauth2Client }).userinfo.get();
-  if (userInfo.data.email) db.prepare("INSERT OR REPLACE INTO secrets (name, value, description) VALUES (?, ?, 'Adresse email configurée (Auto-SSO Google)')").run('GOOGLE_EMAIL_USER', userInfo.data.email);
+  if (userInfo.data.email) saveSecret('GOOGLE_EMAIL_USER', userInfo.data.email, 'Adresse email configurée (Auto-SSO Google)');
 }
 
 // Bug found live 2026-08-14: Google's IMAP read path (emailing/tools.ts)
@@ -65,7 +64,7 @@ export async function ensureValidGoogleAccessToken(): Promise<string> {
   try {
     const { token } = await oauth2Client.getAccessToken();
     if (!token) throw new Error('no access_token from Google refresh');
-    db.prepare("INSERT OR REPLACE INTO secrets (name, value, description) VALUES (?, ?, 'Jeton accès OAuth2 Google')").run('GOOGLE_OAUTH_TOKEN', token);
+    saveSecret('GOOGLE_OAUTH_TOKEN', token, 'Jeton accès OAuth2 Google');
     return token;
   } catch (e) {
     throw new Error(`[OAUTH_REQUIRED] La reconnexion automatique à Google a échoué (${e instanceof Error ? e.message : String(e)}). Appelez l'outil 'authenticate_provider' avec l'argument provider="google" pour vous reconnecter.`);
@@ -189,13 +188,13 @@ function extractEmailFromIdToken(idToken?: string): string | null {
 }
 
 function saveMicrosoftTokens(tokens: { access_token?: string; refresh_token?: string; expires_in?: number }, email?: string | null): void {
-  if (tokens.access_token) db.prepare("INSERT OR REPLACE INTO secrets (name, value, description) VALUES (?, ?, 'Jeton accès OAuth2 Microsoft')").run('MICROSOFT_OAUTH_TOKEN', tokens.access_token);
-  if (tokens.refresh_token) db.prepare("INSERT OR REPLACE INTO secrets (name, value, description) VALUES (?, ?, 'Jeton rafraîchissement Microsoft')").run('MICROSOFT_REFRESH_TOKEN', tokens.refresh_token);
+  if (tokens.access_token) saveSecret('MICROSOFT_OAUTH_TOKEN', tokens.access_token, 'Jeton accès OAuth2 Microsoft');
+  if (tokens.refresh_token) saveSecret('MICROSOFT_REFRESH_TOKEN', tokens.refresh_token, 'Jeton rafraîchissement Microsoft');
   if (tokens.expires_in) {
     const expiresAt = Date.now() + tokens.expires_in * 1000;
-    db.prepare("INSERT OR REPLACE INTO secrets (name, value, description) VALUES (?, ?, 'Expiration du jeton Microsoft (epoch ms)')").run('MICROSOFT_TOKEN_EXPIRES_AT', String(expiresAt));
+    saveSecret('MICROSOFT_TOKEN_EXPIRES_AT', String(expiresAt), 'Expiration du jeton Microsoft (epoch ms)');
   }
-  if (email) db.prepare("INSERT OR REPLACE INTO secrets (name, value, description) VALUES (?, ?, 'Adresse email configurée (Auto-SSO Microsoft)')").run('MICROSOFT_EMAIL_USER', email);
+  if (email) saveSecret('MICROSOFT_EMAIL_USER', email, 'Adresse email configurée (Auto-SSO Microsoft)');
 }
 
 export async function handleMicrosoftCallback(code: string): Promise<void> {
@@ -285,11 +284,11 @@ export async function ensureValidMicrosoftGraphAccessToken(): Promise<string> {
       scope: MICROSOFT_GRAPH_SCOPES.join(' ')
     });
     if (tokens.access_token) {
-      db.prepare("INSERT OR REPLACE INTO secrets (name, value, description) VALUES (?, ?, 'Jeton accès Microsoft Graph (mail + calendrier)')").run('MICROSOFT_GRAPH_ACCESS_TOKEN', tokens.access_token);
+      saveSecret('MICROSOFT_GRAPH_ACCESS_TOKEN', tokens.access_token, 'Jeton accès Microsoft Graph (mail + calendrier)');
     }
     if (tokens.expires_in) {
       const graphExpiresAt = Date.now() + tokens.expires_in * 1000;
-      db.prepare("INSERT OR REPLACE INTO secrets (name, value, description) VALUES (?, ?, 'Expiration du jeton Microsoft Graph (epoch ms)')").run('MICROSOFT_GRAPH_TOKEN_EXPIRES_AT', String(graphExpiresAt));
+      saveSecret('MICROSOFT_GRAPH_TOKEN_EXPIRES_AT', String(graphExpiresAt), 'Expiration du jeton Microsoft Graph (epoch ms)');
     }
     if (!tokens.access_token) throw new Error('no access_token in Graph refresh response');
     return tokens.access_token;

@@ -1,4 +1,5 @@
 import { db } from '../db';
+import { tryDecryptSecret } from '../secrets/crypto';
 import type { ChatMessage } from './providers';
 
 const MIN_SECRET_LENGTH = 8;
@@ -36,7 +37,7 @@ function loadActiveSecretValues(): string[] {
     for (const row of secretRows) {
       if (!row?.name || typeof row.value !== 'string') continue;
       if (NON_SECRET_KEY_RE.test(row.name)) continue;
-      const trimmed = row.value.trim();
+      const trimmed = (tryDecryptSecret(row.value) ?? '').trim();
       if (trimmed.length >= MIN_SECRET_LENGTH) unique.add(trimmed);
     }
 
@@ -45,7 +46,7 @@ function loadActiveSecretValues(): string[] {
       .all() as Array<{ api_key: string | null }>;
     for (const row of profileRows) {
       if (typeof row?.api_key !== 'string') continue;
-      const trimmed = row.api_key.trim();
+      const trimmed = (tryDecryptSecret(row.api_key) ?? '').trim();
       if (trimmed.length >= MIN_SECRET_LENGTH) unique.add(trimmed);
     }
   } catch {
@@ -79,6 +80,16 @@ export function scrubSecrets(text: string): string {
   if (!text) return text;
   const values = loadActiveSecretValues();
   return scrubSecretsWithValues(text, values);
+}
+
+// Arguments that carry a secret being saved. It is not stored yet when the
+// action event is emitted, so scrubSecrets() cannot recognise it.
+const SECRET_ARGUMENTS: Record<string, string> = { set_secret: 'value', manage_llm_profile: 'apiKey' };
+
+export function redactSecretArguments(toolName: unknown, action: unknown): unknown {
+  const key = typeof toolName === 'string' ? SECRET_ARGUMENTS[toolName] : undefined;
+  if (!key || !action || typeof action !== 'object' || !(key in action)) return action;
+  return { ...action, [key]: REDACTED };
 }
 
 // Masks stored secrets in tool results before they are sent to the model:

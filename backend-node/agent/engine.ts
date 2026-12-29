@@ -11,6 +11,7 @@ import {
   containsHiddenSecret,
   createSecretStreamMasker,
   hideSecretsInToolResults,
+  redactSecretArguments,
   scrubSecrets
 } from './secret-scrub';
 import {
@@ -1174,6 +1175,7 @@ export async function runAgentTurn(opts: RunTurnOptions): Promise<void> {
       // show what was attempted -- scrub it too, or the secret leaks
       // through the action card's label even though the call itself never
       // went through.
+      event.action = redactSecretArguments(event.tool_name, event.action);
       if (typeof event.tool_name === 'string') event.tool_name = scrubSecrets(event.tool_name);
       if (typeof event.summary === 'string') event.summary = scrubSecrets(event.summary);
     } else if (event.kind === 'ObservationEvent') {

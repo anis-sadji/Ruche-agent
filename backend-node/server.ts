@@ -16,6 +16,14 @@ import { router as authRoutes } from './auth/routes';
 import { initWebSocket } from './websocket';
 import { warmupEmbedder } from './agent/vector-search';
 import { BIND_HOST, isLoopbackOrigin, networkGuard } from './network-guard';
+import { encryptStoredSecrets } from './secrets/service';
+
+try {
+  const count = encryptStoredSecrets();
+  if (count > 0) console.log(`[secrets] ${count} stored secret(s) encrypted.`);
+} catch (e) {
+  console.error('[secrets] Stored secrets could not be encrypted:', e instanceof Error ? e.message : e);
+}
 
 const app = express();
 const server = http.createServer(app);

@@ -1,6 +1,7 @@
 import express from 'express';
 import { db } from '../db';
 import { clearSecretScrubCache } from '../agent/secret-scrub';
+import { encryptSecret } from '../secrets/crypto';
 
 export const router = express.Router();
 
@@ -100,7 +101,7 @@ router.post('/profiles/:name', (req, res) => {
     base_url: base_url ?? null,
     // A blank api_key on an edit means "keep the existing one" (the UI never
     // re-shows a saved key) -- only overwrite when a real value was sent.
-    api_key: api_key || existing?.api_key || null,
+    api_key: api_key ? encryptSecret(String(api_key)) : existing?.api_key || null,
     native_tool_calling: native_tool_calling === false ? 0 : 1,
     provider: provider || 'ollama'
   });

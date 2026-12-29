@@ -113,13 +113,14 @@ try {
   });
 
   // Load DB-backed modules only after redirecting HOME/USERPROFILE.
-  const { db } = require('../db') as typeof import('../db');
+  const { db, dbPath } = require('../db') as typeof import('../db');
   const {
     HIDDEN_SECRET,
     clearSecretScrubCache,
     containsHiddenSecret,
     createSecretStreamMasker,
     hideSecretsInToolResults,
+    redactSecretArguments,
     scrubSecrets,
     scrubSecretsWithValues
   } = require('../agent/secret-scrub') as typeof import('../agent/secret-scrub');
@@ -264,6 +265,70 @@ try {
     assert.ok(hint.includes('secrets: ["BOT_TOKEN"]'));
     assert.ok(!hint.includes('OTHER') && !hint.includes('hidden-value'));
     assert.strictEqual(withheldSecretsHint('SyntaxError', withheld), '');
+  });
+
+  // 6. Encryption at rest
+  const { KEY_PATH, decryptSecret, encryptSecret, isEncrypted, tryDecryptSecret } =
+    require('../secrets/crypto') as typeof import('../secrets/crypto');
+  const { encryptStoredSecrets, getSecretsEnv, saveSecret } =
+    require('../secrets/service') as typeof import('../secrets/service');
+
+  test('a missing key is reported on read and only created on write', () => {
+    assert.strictEqual(tryDecryptSecret('enc:v1:AAAA'), null);
+    assert.strictEqual(fs.existsSync(KEY_PATH), false);
+    encryptSecret('x');
+    assert.strictEqual(fs.existsSync(KEY_PATH), true);
+    if (process.platform === 'win32') {
+      assert.strictEqual(JSON.parse(fs.readFileSync(KEY_PATH, 'utf8')).protection, 'dpapi');
+    } else {
+      assert.strictEqual(fs.statSync(KEY_PATH).mode & 0o777, 0o600);
+    }
+  });
+
+  test('secrets survive a round trip, tampering is detected, old clear-text values stay readable', () => {
+    const secret = 'clé-secrète-✓-1234567890';
+    const stored = encryptSecret(secret);
+    assert.ok(isEncrypted(stored) && !stored.includes(secret));
+    assert.notStrictEqual(encryptSecret(secret), stored);
+    assert.strictEqual(decryptSecret(stored), secret);
+    assert.strictEqual(decryptSecret('sk-old-clear-text'), 'sk-old-clear-text');
+
+    const bytes = Buffer.from(stored.slice('enc:v1:'.length), 'base64');
+    bytes[bytes.length - 1] ^= 1;
+    assert.strictEqual(tryDecryptSecret('enc:v1:' + bytes.toString('base64')), null);
+  });
+
+  test('encryptStoredSecrets migrates once and leaves no clear text in the database files', () => {
+    const oldSecret = 'ghp_ClearTextBeforeUpgrade123456';
+    const oldApiKey = 'sk-ClearTextApiKeyBeforeUpgrade9';
+    const newSecret = 'xoxb-SavedAfterUpgrade-123456789';
+    db.prepare('INSERT OR REPLACE INTO secrets (name, value, description) VALUES (?, ?, ?)').run('OLD_TOKEN', oldSecret, 'kept');
+    db.prepare('INSERT OR REPLACE INTO llm_profiles (name, model, api_key) VALUES (?, ?, ?)').run('old', 'mock', oldApiKey);
+    db.prepare('INSERT OR REPLACE INTO llm_profiles (name, model, api_key) VALUES (?, ?, ?)').run('no-key', 'mock', null);
+
+    assert.ok(encryptStoredSecrets() >= 2);
+    assert.strictEqual(encryptStoredSecrets(), 0);
+    saveSecret('NEW_TOKEN', newSecret, null);
+
+    assert.strictEqual(getSecretsEnv().OLD_TOKEN, oldSecret);
+    assert.strictEqual(getSecretsEnv().NEW_TOKEN, newSecret);
+    const row = db.prepare('SELECT api_key FROM llm_profiles WHERE name = ?').get('old') as { api_key: string };
+    assert.strictEqual(decryptSecret(row.api_key), oldApiKey);
+    assert.strictEqual(scrubSecrets(`${oldSecret} ${oldApiKey} ${newSecret}`), '[REDACTED] [REDACTED] [REDACTED]');
+
+    for (const file of [dbPath, `${dbPath}-wal`]) {
+      if (!fs.existsSync(file)) continue;
+      const content = fs.readFileSync(file);
+      for (const value of [oldSecret, oldApiKey, newSecret]) assert.strictEqual(content.includes(value), false);
+    }
+  });
+
+  test('redactSecretArguments hides a secret being saved without touching the real arguments', () => {
+    const args = { name: 'SLACK_BOT_TOKEN', value: 'xoxb-123456789' };
+    assert.deepStrictEqual(redactSecretArguments('set_secret', args), { name: 'SLACK_BOT_TOKEN', value: '[REDACTED]' });
+    assert.strictEqual(args.value, 'xoxb-123456789');
+    assert.deepStrictEqual(redactSecretArguments('manage_llm_profile', { model: 'm' }), { model: 'm' });
+    assert.deepStrictEqual(redactSecretArguments('write_file', { value: 'x' }), { value: 'x' });
   });
 
   db.close();

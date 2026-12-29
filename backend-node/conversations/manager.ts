@@ -3,6 +3,7 @@ import path from 'path';
 import fs from 'fs';
 import { WebSocket } from 'ws';
 import { db } from '../db';
+import { tryDecryptSecret } from '../secrets/crypto';
 import { runAgentTurn, type ChatMessage, type EmittedEvent, type OrchestrationMode } from '../agent/engine';
 import { PROVIDER_BASE_URLS, type Provider } from '../agent/providers';
 import { condenseHistoryIfNeeded } from '../agent/condenser';
@@ -394,6 +395,7 @@ class ConversationManager {
       });
 
     const provider = profile.provider || 'ollama';
+    const apiKey = tryDecryptSecret(profile.api_key);
     // Ollama has no entry in PROVIDER_BASE_URLS (it's not a fixed cloud
     // endpoint) -- its default lives only in .env's DEFAULT_OLLAMA_BASE_URL,
     // no hardcoded fallback here, so a deployment target is a one-file .env
@@ -412,7 +414,7 @@ class ConversationManager {
       provider,
       baseUrl,
       model: profile.model,
-      apiKey: profile.api_key
+      apiKey
     });
 
     const abortController = new AbortController();
@@ -422,7 +424,7 @@ class ConversationManager {
         provider,
         model: profile.model,
         baseUrl,
-        apiKey: profile.api_key,
+        apiKey,
         nativeToolCalling: !!profile.native_tool_calling,
         workspaceDir: workspaceDir(id),
         history: condensedHistory,
