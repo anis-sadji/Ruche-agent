@@ -1,5 +1,6 @@
 import fs from 'fs';
 import path from 'path';
+import { REPO_DIR } from '../app-paths';
 
 // Ports the old Python backend's global-skills-directory loading: a folder
 // of markdown files with YAML frontmatter, bundled at the repo root (one
@@ -8,7 +9,7 @@ import path from 'path';
 // hosts). Loaded live off disk (not copied into SQLite) so editing/adding a
 // file there takes effect on the next message with no restart, matching the
 // old behavior.
-const BUNDLED_SKILLS_DIR = path.join(__dirname, '..', '..', 'skills');
+const BUNDLED_SKILLS_DIR = path.join(REPO_DIR, 'skills');
 
 export type BundledSkill = {
   name: string;

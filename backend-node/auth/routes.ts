@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import fs from 'fs';
 import path from 'path';
+import { REPO_DIR } from '../app-paths';
 import { db } from '../db';
 import { generateGoogleAuthUrl, handleGoogleCallback, generateMicrosoftAuthUrl, handleMicrosoftCallback } from './service';
 
@@ -41,7 +42,7 @@ function titleTag(state: unknown): string {
 // user-facing text, so a small on-demand loader is simpler than wiring in
 // the frontend's i18n library itself. Cached per language since the language
 // setting rarely changes mid-session.
-const LOCALES_DIR = path.join(__dirname, '..', '..', 'frontend-svelte', 'static', 'locales');
+const LOCALES_DIR = path.join(REPO_DIR, 'frontend-svelte', 'static', 'locales');
 const translationsCache = new Map<string, Record<string, string>>();
 
 function loadTranslations(lang: string): Record<string, string> | null {
