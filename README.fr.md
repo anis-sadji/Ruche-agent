@@ -148,15 +148,24 @@ Certains agents exécutent des scripts Python. Il leur faut Python 3, accessible
 
 ### 1. Lancer l'application
 
-Deux façons de démarrer Ruche Agent :
+Deux façons de démarrer Ruche Agent, plus un mode développement :
 
 **Option A - Lancement en un clic (Windows)**
 
-Double-cliquez sur **`Démarrer Ruche Agent.bat`**. Le script crée automatiquement les fichiers `.env` s'ils manquent, démarre le backend (`http://localhost:3010`) et le frontend (`http://localhost:3011`), attend qu'ils soient prêts, puis ouvre le navigateur. *(En ouvrant le `.bat`, patientez un peu le temps que le backend finisse de charger : le démarrage prend un peu de temps.)*
+Double-cliquez sur **`Démarrer Ruche Agent.bat`**. Le script crée automatiquement les fichiers `.env` s'ils manquent, démarre l'application, attend qu'elle soit prête, puis ouvre le navigateur sur `http://localhost:3010`. *(Le premier démarrage, et le premier après une mise à jour, peuvent prendre quelques minutes : l'interface est alors compilée.)*
 
-**Option B - Lancement manuel (deux terminaux)**
+**Option B - Ligne de commande (Windows, macOS, Linux)**
 
-Ouvrez deux terminaux séparés :
+```bash
+cd backend-node
+npm run app
+```
+
+Ouvrez ensuite **`http://localhost:3010`** dans votre navigateur.
+
+**Pour développer (deux terminaux)**
+
+Pour voir vos modifications au fur et à mesure, lancez le backend et l'interface séparément :
 
 ```bash
 # Terminal 1 - Backend (http://localhost:3010)

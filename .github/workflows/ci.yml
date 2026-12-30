@@ -34,14 +34,15 @@ jobs:
         with:
           node-version: 22
       - run: npm run install:light
-      - name: The backend starts without the optional AI packages
+      - name: The app starts without the optional AI packages and serves its interface
         run: |
-          npm start > server.log 2>&1 &
-          for i in $(seq 1 90); do
-            curl -sf http://127.0.0.1:3010/health && exit 0
+          npm run app > app.log 2>&1 &
+          for i in $(seq 1 180); do
+            curl -sf http://127.0.0.1:3010/health && break
             sleep 1
           done
-          cat server.log
+          curl -sf http://127.0.0.1:3010/ | grep -q '/_app/immutable/' && exit 0
+          cat app.log
           exit 1
 
   frontend-build:

@@ -17,6 +17,7 @@ import { initWebSocket } from './websocket';
 import { warmupEmbedder } from './agent/vector-search';
 import { BIND_HOST, isLoopbackOrigin, networkGuard } from './network-guard';
 import { encryptStoredSecrets } from './secrets/service';
+import { serveFrontend } from './serve-frontend';
 
 try {
   const count = encryptStoredSecrets();
@@ -43,11 +44,14 @@ app.use('/api/secrets', secretsRoutes);
 app.use('/api/voice', voiceRoutes);
 app.use('/api/auth', authRoutes);
 
+const servesFrontend = serveFrontend(app);
+
 initWebSocket(server);
 
 const PORT = Number(process.env.PORT) || 3010;
 server.listen(PORT, BIND_HOST, () => {
   console.log(`Node backend listening on http://localhost:${PORT}`);
+  if (servesFrontend) console.log(`Ruche Agent is ready: http://localhost:${PORT}`);
 });
 
 // bge-m3's cold load takes ~150s -- start it now, in the background, so it's
