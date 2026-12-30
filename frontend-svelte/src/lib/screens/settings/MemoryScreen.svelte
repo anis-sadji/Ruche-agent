@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { _ } from 'svelte-i18n';
 	import { onMount } from 'svelte';
-	import { getMemoryEntries, addMemoryEntry, deleteMemoryEntry, type MemoryEntry, type MemoryKind } from '$lib/api/memory';
+	import { getMemoryEntries, addMemoryEntry, updateMemoryEntry, deleteMemoryEntry, type MemoryEntry, type MemoryKind } from '$lib/api/memory';
 	import { displayErrorToast, displaySuccessToast } from '$lib/toast.svelte';
 	import { ApiError } from '$lib/api/client';
 	import Icon from '$lib/components/Icon.svelte';
@@ -13,6 +13,10 @@
 	let creating = $state(false);
 	let kind = $state<MemoryKind>('user');
 	let content = $state('');
+
+	let editingId = $state<number | null>(null);
+	let editContent = $state('');
+	let updating = $state(false);
 
 	const userEntries = $derived(entries.filter((e) => e.kind === 'user'));
 	const projectEntries = $derived(entries.filter((e) => e.kind === 'project'));
@@ -46,6 +50,27 @@
 		}
 	}
 
+	function startEdit(entry: MemoryEntry) {
+		editingId = entry.id;
+		editContent = entry.content;
+	}
+
+	async function handleUpdate(id: number) {
+		const trimmed = editContent.trim();
+		if (!trimmed) return;
+		updating = true;
+		try {
+			await updateMemoryEntry(id, trimmed);
+			editingId = null;
+			await refresh();
+			displaySuccessToast($_('SETTINGS$SAVED'));
+		} catch (e) {
+			displayErrorToast(e instanceof ApiError ? e.message : $_('ERROR$GENERIC'));
+		} finally {
+			updating = false;
+		}
+	}
+
 	async function handleDelete(id: number) {
 		try {
 			await deleteMemoryEntry(id);
@@ -59,21 +84,66 @@
 {#snippet entryList(list: MemoryEntry[])}
 	<div class="flex flex-col gap-2">
 		{#each list as entry (entry.id)}
-			<div
-				class="flex items-center justify-between gap-3 rounded-xl border p-4"
-				style="border-color: var(--color-border); background-color: var(--color-card);"
-			>
-				<span class="text-sm">{entry.content}</span>
-				<button
-					type="button"
-					onclick={() => handleDelete(entry.id)}
-					class="interactive-surface shrink-0 rounded-md p-1.5"
-					style="color: var(--color-destructive);"
-					aria-label={$_('BUTTON$DELETE')}
+			{#if editingId === entry.id}
+				<div
+					class="flex flex-col gap-3 rounded-xl border p-4"
+					style="border-color: var(--color-border); background-color: var(--color-card);"
 				>
-					<Icon name="trash" size={14} />
-				</button>
-			</div>
+					<textarea
+						bind:value={editContent}
+						rows="3"
+						aria-label={$_('BUTTON$EDIT')}
+						class="resize-none rounded-md border px-2 py-1.5 text-sm outline-none"
+						style="border-color: var(--color-border); background-color: var(--color-background); color: var(--color-foreground);"
+					></textarea>
+					<div class="flex justify-end gap-2">
+						<button
+							type="button"
+							disabled={updating}
+							onclick={() => (editingId = null)}
+							class="interactive-surface rounded-lg border px-3 py-1.5 text-sm disabled:opacity-50"
+							style="border-color: var(--color-border);"
+						>
+							{$_('SETTINGS_FORM$CANCEL_LABEL')}
+						</button>
+						<button
+							type="button"
+							disabled={updating || !editContent.trim()}
+							onclick={() => handleUpdate(entry.id)}
+							class="interactive-primary rounded-lg px-3 py-1.5 text-sm font-medium disabled:opacity-50"
+						>
+							{updating ? $_('SETTINGS$SAVING') : $_('BUTTON$SAVE')}
+						</button>
+					</div>
+				</div>
+			{:else}
+				<div
+					class="flex items-center justify-between gap-3 rounded-xl border p-4"
+					style="border-color: var(--color-border); background-color: var(--color-card);"
+				>
+					<span class="text-sm">{entry.content}</span>
+					<div class="flex shrink-0 items-center gap-1">
+						<button
+							type="button"
+							disabled={updating}
+							onclick={() => startEdit(entry)}
+							class="interactive-surface rounded-md p-1.5 disabled:opacity-50"
+							aria-label={$_('BUTTON$EDIT')}
+						>
+							<Icon name="pencil" size={14} />
+						</button>
+						<button
+							type="button"
+							onclick={() => handleDelete(entry.id)}
+							class="interactive-surface rounded-md p-1.5"
+							style="color: var(--color-destructive);"
+							aria-label={$_('BUTTON$DELETE')}
+						>
+							<Icon name="trash" size={14} />
+						</button>
+					</div>
+				</div>
+			{/if}
 		{/each}
 	</div>
 {/snippet}
