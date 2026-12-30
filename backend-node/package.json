@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "nodemon server.ts",
     "start": "ts-node server.ts",
+    "app": "node scripts/start-app.js",
     "install:light": "node scripts/install-light.js",
     "test": "node ./node_modules/ts-node/dist/bin.js tests/security-guards.test.ts"
   },
