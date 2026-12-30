@@ -327,7 +327,7 @@ This project builds on many open-source tools, models, and inspirations:
 - **Backend & data**: [Node.js](https://nodejs.org/), [TypeScript](https://www.typescriptlang.org/), [Express](https://expressjs.com/), `better-sqlite3`, `ws`, `axios`, `knex`, `pg`, `mysql2`, `mssql`, `dotenv`, `multer`, `open`.
 - **Local AI & models**: [`node-llama-cpp`](https://github.com/withcatai/node-llama-cpp), [Transformers.js](https://huggingface.co/docs/transformers.js) (`@xenova/transformers` and `@huggingface/transformers`), `BAAI/bge-m3`, Whisper, Gemma (Google), [Ollama](https://ollama.com/).
 - **Tool protocol**: [Model Context Protocol SDK](https://modelcontextprotocol.io/) (`@modelcontextprotocol/sdk`) and Astral's `uv` / `uvx`.
-- **Office, documents, OCR & visuals**: `exceljs`, `docx`, `pdfkit`, `pdf-parse`, `officeparser`, `mammoth`, `vba-extractor`, `adm-zip`, `archiver`, `node-unrar-js`, [Tesseract.js](https://tesseract.projectnaptha.com/), `sharp`, `@resvg/resvg-js`, [Lucide](https://lucide.dev/) (`lucide-static`).
+- **Office, documents, OCR & visuals**: `exceljs`, `pdf-parse`, `officeparser`, `mammoth`, `adm-zip`, `archiver`, `node-unrar-js`, [Tesseract.js](https://tesseract.projectnaptha.com/), `sharp`, [Lucide](https://lucide.dev/) (`lucide-static`).
 - **Web, scraping & automation**: [Playwright](https://playwright.dev/), `cheerio`, Crawl4AI.
 - **Email & OAuth**: `googleapis`, `@azure/msal-node`, `nodemailer`, `imapflow`, `mailparser`.
 - **Security**: `eslint`, `eslint-plugin-security`, [gitleaks](https://github.com/gitleaks/gitleaks), [osv-scanner](https://github.com/google/osv-scanner), [bandit](https://github.com/PyCQA/bandit).

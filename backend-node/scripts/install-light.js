@@ -6,7 +6,7 @@
 const { execFileSync } = require('child_process');
 const path = require('path');
 
-const NEEDS_BINARIES = ['sharp', '@napi-rs/canvas', '@resvg/resvg-js'];
+const NEEDS_BINARIES = ['sharp', '@napi-rs/canvas'];
 
 const root = path.join(__dirname, '..');
 const { packages } = require('../package-lock.json');
