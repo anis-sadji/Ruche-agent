@@ -775,52 +775,6 @@ const MAX_TURNS_EXHAUSTED: Record<string, string> = {
   'zh-CN': '已停止：完成前已达到步骤上限',
   'zh-TW': '已停止：完成前已達到步驟上限'
 };
-// Distinct from MAX_TURNS_EXHAUSTED above -- that one means the hard,
-// absolute backstop was reached (ABSOLUTE_MAX_TURNS); this one means
-// checkProgress's periodic judgment call actively decided the run looked
-// stuck/looping, which can trigger far earlier (as soon as the first
-// CHECK_INTERVAL checkpoint). Conflating the two under one message used to
-// say "reached the step limit" even when no real limit had been hit yet --
-// misleading about why it actually stopped.
-const LOOP_DETECTED: Record<string, string> = {
-  ar: 'توقف: يبدو أنه يدور في حلقة',
-  ca: 'aturat: sembla que està en un bucle',
-  de: 'gestoppt: scheint sich im Kreis zu drehen',
-  en: 'stopped: seems to be looping',
-  es: 'detenido: parece estar en bucle',
-  fr: 'arrêté : semble tourner en rond',
-  it: 'fermato: sembra bloccato in un ciclo',
-  ja: '停止:ループしているようです',
-  'ko-KR': '중지됨: 반복되는 것 같습니다',
-  no: 'stoppet: ser ut til å gå i loop',
-  pt: 'parado: parece estar em loop',
-  tr: 'durduruldu: döngüye girmiş görünüyor',
-  uk: 'зупинено: здається, зациклилося',
-  'zh-CN': '已停止：似乎陷入循环',
-  'zh-TW': '已停止：似乎陷入循環'
-};
-// Distinct from LOOP_DETECTED -- checkProgress's "DONE" verdict (see its doc
-// comment) means the opposite of stuck: the task already looks satisfied,
-// so this stops early rather than burning more turns confirming the
-// obvious. Showing this instead of a "looks like it's looping" header next
-// to a success-sounding explanation is the whole point of the fix.
-const TASK_LOOKS_DONE: Record<string, string> = {
-  ar: 'توقف: تبدو المهمة منجزة بالفعل',
-  ca: 'aturat: la tasca ja sembla completada',
-  de: 'gestoppt: die Aufgabe scheint bereits erledigt',
-  en: 'stopped: the task already looks done',
-  es: 'detenido: la tarea ya parece completada',
-  fr: 'arrêté : la tâche semble déjà accomplie',
-  it: 'fermato: il compito sembra già completato',
-  ja: '停止:タスクはすでに完了しているようです',
-  'ko-KR': '중지됨: 작업이 이미 완료된 것 같습니다',
-  no: 'stoppet: oppgaven ser allerede ut til å være ferdig',
-  pt: 'parado: a tarefa já parece concluída',
-  tr: 'durduruldu: görev zaten tamamlanmış görünüyor',
-  uk: 'зупинено: завдання вже виглядає виконаним',
-  'zh-CN': '已停止：任务似乎已经完成',
-  'zh-TW': '已停止：任務似乎已經完成'
-};
 
 // Explicit follow-up request, deliberately widened beyond local: "trouve une
 // solution pour ne pas étouffer l'IA avec le contexte les outils les
@@ -1594,79 +1548,6 @@ export async function runAgentTurn(opts: RunTurnOptions): Promise<void> {
     return text;
   }
 
-  // Compact, name+args-only trail of every tool call made so far -- deliberately
-  // NOT the full tool results (some are large, and the judgment needed here is
-  // "is the sequence of ACTIONS converging", not "what exactly did each one
-  // return"), keeps checkProgress's own call cheap regardless of how much
-  // output the actual work has produced.
-  function summarizeToolCallTrail(loopMessages: ChatMessage[]): string {
-    const lines: string[] = [];
-    for (const m of loopMessages) {
-      if (m.role !== 'assistant' || !m.tool_calls) continue;
-      for (const tc of m.tool_calls) {
-        const argsPreview = JSON.stringify(tc.function.arguments);
-        lines.push(`${tc.function.name}(${argsPreview.length > 150 ? `${argsPreview.slice(0, 150)}...` : argsPreview})`);
-      }
-    }
-    return lines.join('\n');
-  }
-
-  // Every CHECK_INTERVAL turns (see its doc comment above) instead of a
-  // blind hard stop -- a single tool-less call, invisible to the user unless
-  // it actually decides to stop (a "keep going" verdict emits nothing, no
-  // chat clutter for what's effectively a control-flow decision).
-  async function checkProgress(
-    loopMessages: ChatMessage[],
-    originalRequest: string
-  ): Promise<{ shouldContinue: boolean; reason?: string; verdict?: 'stuck' | 'done' }> {
-    const trail = summarizeToolCallTrail(loopMessages);
-    // Explicit bug report, root-caused live: the original two-way prompt
-    // (CONTINUE / STOP) let the model use "STOP" for two DIFFERENT
-    // judgments -- genuinely stuck/looping, or "this actually looks
-    // finished, no more tool calls needed" -- but the caller always labeled
-    // every STOP as "looks like it's looping", so a real "the visuals were
-    // created successfully" verdict rendered as a self-contradicting
-    // message: a "stuck in a loop" header sitting right above a paragraph
-    // describing a successful result. Three-way now so the two cases get
-    // their own distinct, honest message instead of collapsing into one.
-    const judgePrompt =
-      'You are monitoring an autonomous AI agent partway through a multi-step task. Given the original request and ' +
-      'the sequence of tool calls it has made so far, decide exactly one of three things. (1) STUCK: it is looping, ' +
-      'wandering without converging, repeatedly exploring/verifying instead of acting, or retrying variations of ' +
-      'the same failed approach. (2) DONE: the request already looks genuinely satisfied by what has been done so ' +
-      'far, and further tool calls would be redundant. (3) CONTINUE: neither of those -- it is still making real ' +
-      'progress and should keep going. A long trail alone is NOT evidence of being stuck for a genuinely large task ' +
-      '(e.g. real software development easily takes many steps) -- judge convergence, not length. Respond with ' +
-      'EXACTLY "CONTINUE", or "STUCK: <short reason, same language as the original request>", or "DONE: <short ' +
-      'reason, same language as the original request>". Nothing else, no other text.\n\n' +
-      `Original request:\n${originalRequest}\n\nTool calls made so far:\n${trail}`;
-    try {
-      const { content } = await streamChat({
-        provider: opts.provider,
-        baseUrl,
-        model,
-        apiKey,
-        messages: [{ role: 'system', content: judgePrompt }],
-        tools: null,
-        onDelta: () => {},
-        abortSignal,
-        conversationId: opts.conversationId ? `${opts.conversationId}-progress-check` : undefined
-      });
-      const verdict = stripThoughtTags(content).trim();
-      const match = /^(STUCK|DONE)\s*:?\s*(.*)$/is.exec(verdict);
-      if (match) {
-        const reason = match[2].trim();
-        return { shouldContinue: false, reason: reason || undefined, verdict: match[1].toLowerCase() as 'stuck' | 'done' };
-      }
-      return { shouldContinue: true };
-    } catch {
-      // A failed/ambiguous check shouldn't kill an otherwise-fine task --
-      // fail open. ABSOLUTE_MAX_TURNS is the real backstop if this keeps
-      // happening.
-      return { shouldContinue: true };
-    }
-  }
-
   let plan: string | null = null;
   if ((orchestration === 'decompose' || orchestration === 'team') && !planMode) {
     plan = await runRolePass(
@@ -1678,24 +1559,6 @@ export async function runAgentTurn(opts: RunTurnOptions): Promise<void> {
     if (plan) messages.push({ role: 'assistant', content: `My plan:\n${plan}` }, { role: 'user', content: 'Proceed.' });
   }
 
-  // Explicit request: a flat turn cap can't tell "still making real progress
-  // on a genuinely big task" (many varied, on-task tool calls -- real
-  // software development easily needs more than a few dozen) apart from
-  // "wandering without converging" (also many varied tool calls, just none
-  // of them going anywhere) -- verified live, a cheap model explored files,
-  // called the wrong tool three times, and copied the report to unrelated
-  // locations, never repeating an identical call so the check below never
-  // caught it either. A raw step count can't distinguish those two cases;
-  // judgment can. So instead of hard-stopping at a fixed count, every
-  // CHECK_INTERVAL turns a separate, tool-less model call (checkProgress
-  // below) looks at the actual trail of tool calls made so far against the
-  // original request and decides: still converging, or stuck/looping/
-  // drifting? Only a "stuck" verdict stops the turn early. ABSOLUTE_MAX_TURNS
-  // is the last-resort backstop in case that check itself keeps failing open
-  // (call error, ambiguous answer) -- still finite, just far more headroom
-  // than a single flat cap could safely give without this per-checkpoint
-  // judgment call.
-  const CHECK_INTERVAL = 25;
   // Explicit bug found live 2026-08-09: even with the stub-reveal cap above
   // (confirmed working -- it did block further group-opening), the subagent
   // pivoted straight into a DIFFERENT runaway shape once blocked: dozens of
@@ -3254,25 +3117,12 @@ export async function runAgentTurn(opts: RunTurnOptions): Promise<void> {
           images: pendingScreenshotImages
         });
       }
-
-      // Explicit request 2026-08-09: disabled -- the periodic every-
-      // CHECK_INTERVAL-turns judge call (checkProgress) burned a whole
-      // extra tool-less model call every 25 turns on top of an already
-      // API-cost-sensitive session, and by this point in the session there
-      // are far more numerous, cheaper, targeted hard guards doing the
-      // actual stuck/looping detection this was meant to catch (the
-      // identical-call guard/StuckLoopError, the file save/close/mixing
-      // guards, etc.) -- this generic periodic judge became redundant
-      // overhead rather than the main safety net it originally was.
-      // ABSOLUTE_MAX_TURNS below remains as the hard backstop. checkProgress
-      // itself is left defined, unused, in case this needs reinstating.
     }
     // ABSOLUTE_MAX_TURNS exhausted without ever reaching a plain-text answer
     // -- see MAX_TURNS_EXHAUSTED's doc comment above for why this used to be
-    // silent. The periodic checkProgress calls above are what actually catch
-    // a stuck/looping run in practice; reaching this specific point means
-    // either genuinely 150 turns of real work, or that check kept failing
-    // open -- either way, stop and say so rather than going further.
+    // silent. The targeted guards above (identical-call guard/StuckLoopError,
+    // etc.) catch most stuck runs earlier; this is the hard backstop, so stop
+    // and say so rather than going further.
     const lang = currentAppLanguage();
     const exhaustedText = lastToolResult
       ? `*(${MAX_TURNS_EXHAUSTED[lang]})*\n\n${lastToolResult}`
