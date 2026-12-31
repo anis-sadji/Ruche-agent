@@ -1,8 +1,9 @@
 import express, { type Express } from 'express';
 import * as fs from 'fs';
 import * as path from 'path';
+import { REPO_DIR } from './app-paths';
 
-const BUILD_DIR = path.join(__dirname, '..', 'frontend-svelte', 'build');
+const BUILD_DIR = path.join(REPO_DIR, 'frontend-svelte', 'build');
 
 // Serves the compiled interface from the backend's own port, so the app runs
 // as a single process. Without a build (development with `npm run dev`, where

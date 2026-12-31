@@ -1,6 +1,7 @@
 import fs from 'fs/promises';
 import * as fsSync from 'fs';
 import path from 'path';
+import { BACKEND_DIR } from '../../../app-paths';
 import ExcelJS from 'exceljs';
 import { chromium } from 'playwright';
 import {
@@ -150,23 +151,23 @@ function resolveTheme(theme: unknown): DocumentTheme {
   return theme === 'modern' || theme === 'bold' ? theme : 'corporate';
 }
 
-// Real template files live in ../templates/<format>/<theme>.<ext>, next to
-// this compiled/ts-node-run source file -- __dirname (not workspaceDir/cwd)
-// is deliberate here, these are app assets, not anything user-owned.
+// Real template files live in templates/<format>/<theme>.<ext>, next to this
+// source file (not workspaceDir/cwd): these are app assets, not user files.
+const TEMPLATES_DIR = path.join(BACKEND_DIR, 'agent', 'subagents', 'office', 'templates');
 function wordTemplatePath(theme: DocumentTheme): string {
-  return path.join(__dirname, 'templates', 'word', `${theme}.docx`);
+  return path.join(TEMPLATES_DIR, 'word', `${theme}.docx`);
 }
 
 function pptTemplatePath(theme: DocumentTheme): string {
-  return path.join(__dirname, 'templates', 'powerpoint', `${theme}.pptx`);
+  return path.join(TEMPLATES_DIR, 'powerpoint', `${theme}.pptx`);
 }
 
 function excelTemplatePath(theme: DocumentTheme): string {
-  return path.join(__dirname, 'templates', 'excel', `${theme}.xlsx`);
+  return path.join(TEMPLATES_DIR, 'excel', `${theme}.xlsx`);
 }
 
 function pdfTemplatePath(theme: DocumentTheme): string {
-  return path.join(__dirname, 'templates', 'pdf', `${theme}.html`);
+  return path.join(TEMPLATES_DIR, 'pdf', `${theme}.html`);
 }
 
 // Bug found live 2026-08-14, DB-confirmed against a real failed

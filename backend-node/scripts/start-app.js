@@ -1,10 +1,13 @@
-// Starts the whole app on a single port. The interface is compiled first, but
-// only when its sources are newer than the last build.
+// Starts the whole app on a single port. The interface and the backend are
+// compiled first, but only when their sources are newer than the last build.
 const { execFileSync } = require('child_process');
 const fs = require('fs');
 const path = require('path');
 
-const frontend = path.join(__dirname, '..', '..', 'frontend-svelte');
+const backend = path.join(__dirname, '..');
+const frontend = path.join(backend, '..', 'frontend-svelte');
+// Everything in backend-node/ that is not part of the compiled code.
+const NOT_SOURCES = ['node_modules', 'dist', 'models', 'embedding', 'ocr-cache', 'vendor', 'scripts', 'tests'];
 
 // Folders count too: deleting a file only changes the date of its folder.
 function newestChange(target) {
@@ -38,10 +41,21 @@ function buildFrontend() {
   run(inFrontend('node_modules', 'vite', 'bin', 'vite.js'), 'build');
 }
 
+function buildBackend() {
+  const dist = path.join(backend, 'dist');
+  const sources = fs.readdirSync(backend).filter((name) => !NOT_SOURCES.includes(name));
+  if (!isOutdated(path.join(dist, 'server.js'), sources.map((name) => path.join(backend, name)))) return;
+
+  console.log('Compiling the backend...');
+  fs.rmSync(dist, { recursive: true, force: true });
+  const tsc = path.join(backend, 'node_modules', 'typescript', 'bin', 'tsc');
+  execFileSync(process.execPath, [tsc, '-p', 'tsconfig.build.json'], { cwd: backend, stdio: 'inherit' });
+}
+
 if (!process.env.npm_execpath) {
   console.error('Run this with: npm run app');
   process.exit(1);
 }
 buildFrontend();
-require('ts-node/register');
-require('../server.ts');
+buildBackend();
+require('../dist/server.js');

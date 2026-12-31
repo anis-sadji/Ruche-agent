@@ -20,6 +20,7 @@ import { getBundledSkills } from './bundled-skills';
 import { addMemoryEntry, listMemoryEntries, replaceMemoryEntry, removeMemoryEntry, type MemoryKind } from './memory-store';
 import { scrubSecrets } from './secret-scrub';
 import { DATA_DIR } from '../data-dir';
+import { BACKEND_DIR } from '../app-paths';
 import { OFFICE_APP_TOOL_NAMES } from './subagents/office';
 import { runOfficeAppTool } from './subagents/office/tools';
 
@@ -1032,7 +1033,7 @@ async function extractTextFromBuffer(buffer: Buffer, ext: string, baseName: stri
 // fetched once from Tesseract's public CDN and cached in ocr-cache/ (same
 // pattern as vector-search.ts's embedding model cache) -- a public model
 // download, not a call that sends any user content anywhere.
-const OCR_CACHE_DIR = path.join(__dirname, '..', 'ocr-cache');
+const OCR_CACHE_DIR = path.join(BACKEND_DIR, 'ocr-cache');
 
 async function ocrImageBuffer(buffer: Buffer): Promise<string> {
   await fs.mkdir(OCR_CACHE_DIR, { recursive: true });
