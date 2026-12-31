@@ -22,6 +22,10 @@ export function addMemoryEntry(kind: MemoryKind, content: string): Promise<Memor
 	return api.post('/api/memory', { kind, content });
 }
 
+export function updateMemoryEntry(id: number, content: string): Promise<MemoryEntry> {
+	return api.put(`/api/memory/${id}`, { content });
+}
+
 export function deleteMemoryEntry(id: number) {
 	return api.delete<{ success: boolean }>(`/api/memory/${id}`);
 }
