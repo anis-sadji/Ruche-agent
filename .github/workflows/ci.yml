@@ -58,4 +58,5 @@ jobs:
           cache: npm
           cache-dependency-path: frontend-svelte/package-lock.json
       - run: npm ci
+      - run: npm run check:locales
       - run: npm run build
