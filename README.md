@@ -11,7 +11,9 @@
 
 ## About
 
-**Ruche Agent** is an autonomous, local-first multi-agent desktop assistant designed for privacy and control. When used with a local AI model, **nothing leaves your PC**: no mandatory cloud, no telemetry, everything stays on your machine. The goal is to bring the capabilities of paid cloud agents directly to your desktop.
+**Ruche Agent** is an autonomous, local-first multi-agent desktop assistant designed for privacy and control. When used with a local AI model, **nothing leaves your PC**: no mandatory cloud, no telemetry, everything stays on your machine. It works in the background, creates and edits files, browses the web, handles your email, does research, and more.
+
+**Systems**: Windows, Linux, and macOS. Installation, startup, and the automated tests are checked on Ubuntu and macOS at every change. Desktop control (Desktop agent) works on Windows only.
 
 It works with:
 - **Cloud APIs**: Anthropic (Claude), OpenAI, Google Gemini, Groq, DeepSeek, Mistral, OpenRouter, Together, xAI, Fireworks, Perplexity, Cerebras, Moonshot, MiniMax, GLM, NVIDIA, Qwen, or any OpenAI-compatible endpoint.
@@ -91,10 +93,10 @@ These 11 agents are implemented in the codebase but have not been extensively te
 
 ---
 
-## Installation: light vs full (~5 GB)
+## Installation: light vs full
 
 **Requirements**: Node.js 22+ (24+ recommended) and Git.  
-The full setup with embedded local AI, embeddings, Whisper voice dictation, and Chromium uses **around 5 GB** on disk. Two options are provided depending on what you need.
+The full setup with embedded local AI, embeddings, Whisper voice dictation, and Chromium uses **around 2 GB** on disk, and the light one **less than 1 GB**. Add about 500 MB with an NVIDIA card, and the size of the `.gguf` chat model if you add one. After each `npm install`, files meant for other systems or for a graphics card you do not have are removed automatically. Two options are provided depending on what you need.
 
 ### Option 1: Light install (recommended for cloud APIs or Ollama / LM Studio)
 
@@ -110,18 +112,18 @@ Skips the heavy embedded AI packages (`node-llama-cpp`, `@huggingface/transforme
   (cd backend-node && npm run install:light) && (cd frontend-svelte && npm install)
   ```
 
-### Option 2: Full / global install (~5 GB)
+### Option 2: Full / global install (~2 GB)
 
 Installs everything, including the embedded GGUF engine (`node-llama-cpp`), local embeddings and Whisper voice dictation (`@huggingface/transformers`), and Playwright Chromium.
 
 - **Windows (double-click)**: `install-full.bat`
 - **PowerShell**:
   ```powershell
-  cd backend-node; npm install --include=optional; npx playwright install chromium; cd ..\frontend-svelte; npm install; cd ..
+  cd backend-node; npm install --include=optional; npx playwright install --only-shell chromium; cd ..\frontend-svelte; npm install; cd ..
   ```
 - **Bash (macOS / Linux)**:
   ```bash
-  (cd backend-node && npm install --include=optional && npx playwright install chromium) && (cd frontend-svelte && npm install)
+  (cd backend-node && npm install --include=optional && npx playwright install --only-shell chromium) && (cd frontend-svelte && npm install)
   ```
 
 Notes for 100% local mode:
@@ -330,7 +332,7 @@ Once your credentials are configured and the backend is running:
 ├── frontend-svelte/          # Svelte 5 + Tailwind CSS + i18n (15 languages)
 ├── skills/                   # Bundled skills (knowledge & best practices)
 ├── install-light.bat         # Light install (API / Ollama)
-├── install-full.bat          # Full install (~5 GB, local AI + Playwright)
+├── install-full.bat          # Full install (~2 GB, local AI + Playwright)
 └── Démarrer Ruche Agent.bat  # Windows launcher
 ```
 
@@ -347,7 +349,7 @@ This project builds on many open-source tools, models, and inspirations:
 - **Tool protocol**: [Model Context Protocol SDK](https://modelcontextprotocol.io/) (`@modelcontextprotocol/sdk`) and Astral's `uv` / `uvx`.
 - **Office, documents, OCR & visuals**: `exceljs`, `pdf-parse`, `officeparser`, `mammoth`, `adm-zip`, `archiver`, `node-unrar-js`, [Tesseract.js](https://tesseract.projectnaptha.com/), `sharp`, [Lucide](https://lucide.dev/) (`lucide-static`).
 - **Web, scraping & automation**: [Playwright](https://playwright.dev/), `cheerio`, Crawl4AI.
-- **Email & OAuth**: `googleapis`, `@azure/msal-node`, `nodemailer`, `imapflow`, `mailparser`.
+- **Email & OAuth**: `google-auth-library`, `@azure/msal-node`, `nodemailer`, `imapflow`, `mailparser`.
 - **Security**: `eslint`, `eslint-plugin-security`, [gitleaks](https://github.com/gitleaks/gitleaks), [osv-scanner](https://github.com/google/osv-scanner), [bandit](https://github.com/PyCQA/bandit).
 
 ---
