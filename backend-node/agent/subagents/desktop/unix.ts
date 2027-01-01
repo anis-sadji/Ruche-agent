@@ -344,7 +344,7 @@ try:
     from ApplicationServices import (
         AXIsProcessTrustedWithOptions, AXUIElementCopyActionNames, AXUIElementCopyAttributeValue, AXUIElementCreateApplication,
         AXUIElementIsAttributeSettable, AXUIElementPerformAction, AXUIElementSetAttributeValue, AXUIElementSetMessagingTimeout,
-        AXValueGetValue, kAXTrustedCheckOptionPrompt, kAXValueCGPointType, kAXValueCGSizeType)
+        AXValueGetValue, kAXErrorCannotComplete, kAXTrustedCheckOptionPrompt, kAXValueCGPointType, kAXValueCGSizeType)
 except Exception:
     print(json.dumps({"success": False, "error": "Desktop control needs these Python packages, in backend-node/.venv: pip install pyobjc-framework-Cocoa pyobjc-framework-Quartz pyobjc-framework-ApplicationServices"}))
     sys.exit(0)
@@ -416,7 +416,11 @@ def ident(c):
 
 def act(c, action):
     error, names = AXUIElementCopyActionNames(c, None)
-    return not error and action in (names or []) and AXUIElementPerformAction(c, action) == 0
+    if error or action not in (names or []):
+        return False
+    # An app that quits or opens a dialog does not answer in time, although it
+    # did receive the action: trying again would do it twice.
+    return AXUIElementPerformAction(c, action) in (0, kAXErrorCannotComplete)
 
 # Keys go to whatever is in front: nothing is sent until it is this window.
 def bring_to_front(window, pid):
@@ -512,8 +516,10 @@ def launch(command):
 
 def close(window, pid):
     button = get(window, "AXCloseButton")
-    if button is None or not act(button, "AXPress"):
+    if button is None:
         raise RuntimeError("this window has no close button")
+    if not act(button, "AXPress"):
+        raise RuntimeError("the close button did not respond")
 
 def area(window, pid, title):
     if not Quartz.CGPreflightScreenCaptureAccess():
