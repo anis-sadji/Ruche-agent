@@ -7,6 +7,7 @@
 	import Lightbox from '$lib/components/Lightbox.svelte';
 	import { syncFromSettings } from '$lib/theme.svelte';
 	import { getSettings } from '$lib/api/settings';
+	import { cacheLocale } from '$lib/i18n';
 	import { nav } from '$lib/nav.svelte';
 	import HomeScreen from '$lib/screens/HomeScreen.svelte';
 	import ConversationsScreen from '$lib/screens/ConversationsScreen.svelte';
@@ -21,7 +22,10 @@
 		try {
 			const settings = await getSettings();
 			syncFromSettings(settings);
-			if (settings.language) locale.set(settings.language);
+			if (settings.language) {
+				locale.set(settings.language);
+				cacheLocale(settings.language);
+			}
 		} catch (e) {
 			console.error('Failed to load settings', e);
 		}

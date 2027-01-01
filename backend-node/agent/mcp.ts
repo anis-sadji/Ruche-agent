@@ -7,6 +7,7 @@ import { db } from '../db';
 import { relevantCatalogNames, getCatalogServer } from '../mcp/marketplace';
 import { semanticRelevantCatalogNames } from './mcp-catalog-relevance';
 import { getSecretsEnv } from '../secrets/service';
+import { isWindows } from './platform';
 import type { ToolDef } from './tools';
 
 // Every `uvx`-launched catalog server (git, time, jira, confluence, office)
@@ -42,7 +43,7 @@ function findBackendRoot(): string | null {
 function resolveUvxCommand(): string {
   const root = findBackendRoot();
   if (!root) return 'uvx';
-  const bundled = path.join(root, 'vendor', 'uv', 'uvx.exe');
+  const bundled = path.join(root, 'vendor', 'uv', isWindows ? 'uvx.exe' : 'uvx');
   return fs.existsSync(bundled) ? bundled : 'uvx';
 }
 
@@ -91,6 +92,20 @@ function withTimeout<T>(promise: Promise<T>, abortSignal?: AbortSignal, timeoutM
   ]);
 }
 
+// Resolves to null when the time is up or Stop is clicked.
+function wait(ms: number, abortSignal?: AbortSignal): Promise<null> {
+  return new Promise((resolve) => {
+    const finish = () => {
+      clearTimeout(timer);
+      abortSignal?.removeEventListener('abort', finish);
+      resolve(null);
+    };
+    const timer = setTimeout(finish, ms);
+    if (abortSignal?.aborted) finish();
+    else abortSignal?.addEventListener('abort', finish, { once: true });
+  });
+}
+
 // Real MCP client using the official SDK. Tool names are namespaced
 // "serverName__toolName" so two servers can't collide, and so a call can be
 // routed back to the right client.
@@ -120,6 +135,31 @@ function withTimeout<T>(promise: Promise<T>, abortSignal?: AbortSignal, timeoutM
 // arg here just makes the filesystem server functional instead of merely
 // non-hanging.
 const CONNECT_TIMEOUT_MS = 12_000;
+// A server the person names in the message is worth a longer wait: a large one
+// (Microsoft 365) needs about 20 seconds to start.
+const NAMED_CONNECT_TIMEOUT_MS = 30_000;
+// The first use downloads the server. It goes on in the background after the
+// turn stops waiting, instead of starting over at every message.
+const BACKGROUND_CONNECT_TIMEOUT_MS = 180_000;
+// A server that did not start in that time is left alone for a while.
+const RETRY_DELAY_MS = 5 * 60_000;
+
+type OpenServer = { client: Client; tools: Awaited<ReturnType<Client['listTools']>>['tools'] };
+
+async function openServer(transport: StdioClientTransport | SSEClientTransport, clientName: string, timeoutMs: number): Promise<OpenServer> {
+  const client = new Client({ name: clientName, version: '1.0.0' }, { capabilities: {} });
+  const open = async (): Promise<OpenServer> => {
+    await client.connect(transport, { timeout: timeoutMs });
+    return { client, tools: (await client.listTools(undefined, { timeout: timeoutMs })).tools };
+  };
+  try {
+    return await withTimeout(open(), undefined, timeoutMs);
+  } catch (error) {
+    // Otherwise the process stays behind, still running.
+    await client.close().catch(() => {});
+    throw error;
+  }
+}
 
 // Explicit timeout guard for MCP tool calls so a hung server never freezes
 // a turn forever. Longer than CONNECT_TIMEOUT_MS to allow slow legitimate
@@ -150,10 +190,14 @@ type ConversationMcpState = {
   // offered on short follow-up messages (e.g. "continue") so its stub tools
   // stay consistent with the warm cached connection.
   stickyRelevantKeys: Set<string>;
+  // Servers still starting, and when those that failed may be tried again.
+  starting: Map<string, Promise<OpenServer>>;
+  retryAt: Map<string, number>;
 };
 const conversationMcpState = new Map<string, ConversationMcpState>();
 
 async function closeState(state: ConversationMcpState): Promise<void> {
+  for (const opening of state.starting.values()) opening.then(({ client }) => client.close()).catch(() => {});
   for (const client of state.clients.values()) {
     try {
       await client.close();
@@ -247,7 +291,8 @@ export async function connectMcpServers(
   closeAll: () => Promise<void>;
 }> {
   const allEnabled = db.prepare('SELECT * FROM mcp_servers WHERE enabled = 1').all() as McpServerRow[];
-  const freshlyRelevant = relevantCatalogNames(latestUserText);
+  const named = relevantCatalogNames(latestUserText);
+  const freshlyRelevant = new Set(named);
   for (const key of await semanticRelevantCatalogNames(latestUserText)) freshlyRelevant.add(key);
 
   // No conversationId (shouldn't happen in the real app -- manager.ts
@@ -262,7 +307,7 @@ export async function connectMcpServers(
     // it ever does, stale connections would serve the wrong filesystem
     // root) -- close anything cached under this id and start fresh.
     if (state) await closeState(state);
-    state = { workspaceDir, clients: new Map(), toolDefsByServer: new Map(), toolsByName: new Map(), stickyRelevantKeys: new Set() };
+    state = { workspaceDir, clients: new Map(), toolDefsByServer: new Map(), toolsByName: new Map(), stickyRelevantKeys: new Set(), starting: new Map(), retryAt: new Map() };
     if (conversationId) conversationMcpState.set(conversationId, state);
   }
   // See stickyRelevantKeys's doc comment above -- union, not replace, so a
@@ -305,8 +350,8 @@ export async function connectMcpServers(
       const requiredSecrets = server.required_secrets !== null ? (JSON.parse(server.required_secrets) as string[]) : (catalogEntry?.requiredSecrets ?? []);
       if (requiredSecrets.some((name) => !secretsEnv[name])) return;
       if (abortSignal?.aborted) return;
+      if ((state!.retryAt.get(server.name) ?? 0) > Date.now()) return;
       try {
-        const client = new Client({ name: 'ruche-agent', version: '1.0.0' }, { capabilities: {} });
         let args: string[] = server.args ? JSON.parse(server.args) : [];
         if (server.catalog_key === 'filesystem') args.push(workspaceDir);
         const env = buildEnvForServer(server.catalog_key, secretsEnv, requiredSecrets, args);
@@ -317,8 +362,28 @@ export async function connectMcpServers(
             ? new StdioClientTransport({ command, args, env })
             : new SSEClientTransport(new URL(server.url ?? ''));
 
-        await withTimeout(client.connect(transport), abortSignal);
-        const { tools: serverTools } = await withTimeout(client.listTools(), abortSignal);
+        let opening = state!.starting.get(server.name);
+        if (!opening) {
+          opening = openServer(transport, 'ruche-agent', BACKGROUND_CONNECT_TIMEOUT_MS);
+          state!.starting.set(server.name, opening);
+          const startedAt = Date.now();
+          opening.catch((error) => {
+            state!.starting.delete(server.name);
+            if (Date.now() - startedAt > CONNECT_TIMEOUT_MS) state!.retryAt.set(server.name, Date.now() + RETRY_DELAY_MS);
+            console.error(`MCP server "${server.name}" failed to connect:`, error instanceof Error ? error.message : error);
+          });
+        }
+        const isNamed = server.catalog_key !== null && named.has(server.catalog_key);
+        const ready = await Promise.race([
+          opening,
+          wait(isNamed ? NAMED_CONNECT_TIMEOUT_MS : CONNECT_TIMEOUT_MS, abortSignal)
+        ]);
+        if (!ready) {
+          if (!abortSignal?.aborted) console.log(`MCP server "${server.name}" is still starting, it will be available for the next message.`);
+          return;
+        }
+        const { client, tools: serverTools } = ready;
+        state!.starting.delete(server.name);
         state!.clients.set(server.name, client);
         const slug = sanitizeName(server.name);
 
@@ -349,7 +414,10 @@ export async function connectMcpServers(
         }
         state!.toolDefsByServer.set(server.name, defs);
       } catch (e) {
-        console.error(`MCP server "${server.name}" failed to connect:`, e instanceof Error ? e.message : e);
+        // Already reported where the server is opened, unless it never got there.
+        if (!state!.starting.has(server.name)) return;
+        state!.starting.delete(server.name);
+        console.error(`MCP server "${server.name}":`, e instanceof Error ? e.message : e);
       }
     })
   );
@@ -459,7 +527,6 @@ export async function testMcpServerConnection(
     return { success: false, error: `Missing secret${missing.length > 1 ? 's' : ''}: ${missing.join(', ')}.` };
   }
 
-  const client = new Client({ name: 'ruche-agent-test', version: '1.0.0' }, { capabilities: {} });
   try {
     let args: string[] = server.args ? JSON.parse(server.args) : [];
     const env = buildEnvForServer(server.catalog_key, secretsEnv, requiredSecrets, args);
@@ -469,12 +536,11 @@ export async function testMcpServerConnection(
       server.transport === 'stdio'
         ? new StdioClientTransport({ command, args, env })
         : new SSEClientTransport(new URL(server.url ?? ''));
-    await withTimeout(client.connect(transport));
-    const { tools } = await withTimeout(client.listTools());
+    // Long enough for a first download.
+    const { client, tools } = await openServer(transport, 'ruche-agent-test', BACKGROUND_CONNECT_TIMEOUT_MS);
     await client.close().catch(() => {});
     return { success: true, toolCount: tools.length };
   } catch (e) {
-    await client.close().catch(() => {});
     return { success: false, error: e instanceof Error ? e.message : String(e) };
   }
 }

@@ -1,21 +1,17 @@
+import { runPython } from '../../platform';
 import fs from 'fs/promises';
 import path from 'path';
-import { exec } from 'child_process';
-import util from 'util';
 import axios from 'axios';
 import { getSecretsEnv } from '../../../secrets/service';
 import { DATA_DIR } from '../../../data-dir';
+import { pyStr } from '../../python-literal';
 
-const execAsync = util.promisify(exec);
-const PY_EXEC_OPTS = { maxBuffer: 10 * 1024 * 1024, env: { ...process.env, PYTHONIOENCODING: 'utf-8' }, timeout: 30_000 };
+const PY_EXEC_OPTS = { maxBuffer: 10 * 1024 * 1024, timeout: 30_000 };
 
 function errText(e: unknown): string {
   return e instanceof Error ? e.message : String(e);
 }
 
-function pyStr(s: string): string {
-  return `r'''${s.replace(/'''/g, "' ''")}'''`;
-}
 
 // One persistent Telegram user-account session, reused across every
 // conversation (not torn down like the Web agent's browser session --
@@ -30,7 +26,7 @@ async function runPyScript(script: string, tag: string): Promise<{ ok: true; dat
   const scriptPath = path.join(TELEGRAM_DIR, `_script_${tag}_${Date.now()}_${Math.random().toString(36).slice(2)}.py`);
   await fs.writeFile(scriptPath, script, 'utf8');
   try {
-    const { stdout } = await execAsync(`python "${scriptPath}"`, PY_EXEC_OPTS);
+    const { stdout } = await runPython(scriptPath, PY_EXEC_OPTS);
     const lastLine = stdout
       .trim()
       .split('\n')
@@ -55,7 +51,8 @@ function telegramCreds(): { apiId: string; apiHash: string } | null {
   const env = getSecretsEnv();
   const apiId = env.TELEGRAM_API_ID;
   const apiHash = env.TELEGRAM_API_HASH;
-  if (!apiId || !apiHash) return null;
+  // Goes into the script as a plain number.
+  if (!apiId || !/^\d+$/.test(apiId) || !apiHash) return null;
   return { apiId, apiHash };
 }
 

@@ -1,14 +1,13 @@
+import { runPython } from '../../platform';
 import fs from 'fs/promises';
 import path from 'path';
-import { exec } from 'child_process';
-import util from 'util';
 import { resolveInWorkspace } from '../../tools';
+import { pyStr, pyValue } from '../../python-literal';
 
-const execAsync = util.promisify(exec);
-const PY_EXEC_OPTS = { maxBuffer: 20 * 1024 * 1024, env: { ...process.env, PYTHONIOENCODING: 'utf-8' } };
+const PY_EXEC_OPTS = { maxBuffer: 20 * 1024 * 1024 };
 
 // Same helper as office/tools.ts (own copy, no shared export exists yet) --
-// a rejected execAsync only puts the real Python traceback on the error
+// a rejected runPython only puts the real Python traceback on the error
 // object's own stdout/stderr, e.message is just "Command failed: python ...".
 function formatExecError(e: unknown): string {
   const err = e as { stdout?: string; stderr?: string; message?: string };
@@ -29,7 +28,7 @@ async function runPyScript(script: string, workspaceDir: string, tag: string): P
   const scriptPath = path.join(workspaceDir, `_scraping_${tag}_${Date.now()}.py`);
   await fs.writeFile(scriptPath, script, 'utf8');
   try {
-    const { stdout } = await execAsync(`python "${scriptPath}"`, PY_EXEC_OPTS);
+    const { stdout } = await runPython(scriptPath, PY_EXEC_OPTS);
     const lastLine = stdout
       .trim()
       .split('\n')
@@ -66,10 +65,10 @@ from crawl4ai import AsyncWebCrawler, BrowserConfig, CrawlerRunConfig, CacheMode
 async def main():
     try:
         async with AsyncWebCrawler(config=BrowserConfig(headless=True, verbose=False)) as crawler:
-            result = await crawler.arun(url=r'${url}', config=CrawlerRunConfig(cache_mode=CacheMode.BYPASS, page_timeout=45000, verbose=False))
+            result = await crawler.arun(url=${pyStr(url)}, config=CrawlerRunConfig(cache_mode=CacheMode.BYPASS, page_timeout=45000, verbose=False))
             if result.success:
                 md = result.markdown.raw_markdown if hasattr(result.markdown, 'raw_markdown') else str(result.markdown)
-                with open(r'${outPath}', 'w', encoding='utf-8') as f:
+                with open(${pyStr(outPath)}, 'w', encoding='utf-8') as f:
                     f.write(md)
                 print(json.dumps({"success": True, "status_code": result.status_code, "url": result.url, "chars": len(md)}))
             else:
@@ -99,7 +98,7 @@ async function toolScrapeUrlsBatch(args: Record<string, unknown>, workspaceDir: 
 import asyncio, json
 from crawl4ai import AsyncWebCrawler, BrowserConfig, CrawlerRunConfig, CacheMode
 
-URLS = ${JSON.stringify(urls)}
+URLS = ${pyValue(urls)}
 
 async def main():
     out = []
@@ -115,7 +114,7 @@ async def main():
     except Exception as e:
         print(json.dumps({"success": False, "error": str(e)}))
         return
-    with open(r'${outPath}', 'w', encoding='utf-8') as f:
+    with open(${pyStr(outPath)}, 'w', encoding='utf-8') as f:
         for item in out:
             f.write(f"\\n\\n---\\n# {item['url']}\\n\\n")
             f.write(item['markdown'] if item['success'] else f"[ERREUR: {item.get('error')}]")
@@ -147,14 +146,14 @@ async function toolExtractStructured(args: Record<string, unknown>, workspaceDir
 import asyncio, json
 from crawl4ai import AsyncWebCrawler, BrowserConfig, CrawlerRunConfig, CacheMode, JsonCssExtractionStrategy
 
-SCHEMA = ${JSON.stringify(schema)}
+SCHEMA = ${pyValue(schema)}
 
 async def main():
     try:
         strategy = JsonCssExtractionStrategy(SCHEMA)
         run_conf = CrawlerRunConfig(cache_mode=CacheMode.BYPASS, extraction_strategy=strategy, page_timeout=45000, verbose=False)
         async with AsyncWebCrawler(config=BrowserConfig(headless=True, verbose=False)) as crawler:
-            result = await crawler.arun(url=r'${url}', config=run_conf)
+            result = await crawler.arun(url=${pyStr(url)}, config=run_conf)
             if result.success and result.extracted_content:
                 data = json.loads(result.extracted_content)
                 print(json.dumps({"success": True, "data": data}))
@@ -191,13 +190,13 @@ from crawl4ai.deep_crawling import BFSDeepCrawlStrategy
 from crawl4ai.deep_crawling.filters import FilterChain, DomainFilter
 
 async def main():
-    filters = FilterChain([DomainFilter(allowed_domains=['${domain}'])]) if ${sameDomainOnly ? 'True' : 'False'} else None
+    filters = FilterChain([DomainFilter(allowed_domains=[${pyStr(domain)}])]) if ${sameDomainOnly ? 'True' : 'False'} else None
     strategy = BFSDeepCrawlStrategy(max_depth=${maxDepth}, max_pages=${maxPages}, include_external=${sameDomainOnly ? 'False' : 'True'}, filter_chain=filters)
     run_conf = CrawlerRunConfig(deep_crawl_strategy=strategy, stream=True, page_timeout=45000, cache_mode=CacheMode.BYPASS, verbose=False)
     pages = []
     try:
         async with AsyncWebCrawler(config=BrowserConfig(headless=True, verbose=False)) as crawler:
-            gen = await crawler.arun(r'${startUrl}', config=run_conf)
+            gen = await crawler.arun(${pyStr(startUrl)}, config=run_conf)
             async for result in gen:
                 if result.success:
                     md = result.markdown.raw_markdown if hasattr(result.markdown, 'raw_markdown') else str(result.markdown)
@@ -206,7 +205,7 @@ async def main():
     except Exception as e:
         print(json.dumps({"success": False, "error": str(e)}))
         return
-    with open(r'${outPath}', 'w', encoding='utf-8') as f:
+    with open(${pyStr(outPath)}, 'w', encoding='utf-8') as f:
         for p in sorted(pages, key=lambda x: x['depth']):
             f.write(f"\\n\\n---\\n# (profondeur {p['depth']}) {p['url']}\\n\\n")
             f.write(p['markdown'])
@@ -236,9 +235,9 @@ async def main():
     try:
         run_conf = CrawlerRunConfig(screenshot=True, cache_mode=CacheMode.BYPASS, page_timeout=45000, verbose=False)
         async with AsyncWebCrawler(config=BrowserConfig(headless=True, verbose=False)) as crawler:
-            result = await crawler.arun(url=r'${url}', config=run_conf)
+            result = await crawler.arun(url=${pyStr(url)}, config=run_conf)
             if result.success and result.screenshot:
-                with open(r'${outPath}', 'wb') as f:
+                with open(${pyStr(outPath)}, 'wb') as f:
                     f.write(base64.b64decode(result.screenshot))
                 print(json.dumps({"success": True}))
             else:
@@ -269,9 +268,9 @@ async def main():
     try:
         run_conf = CrawlerRunConfig(pdf=True, cache_mode=CacheMode.BYPASS, page_timeout=45000, verbose=False)
         async with AsyncWebCrawler(config=BrowserConfig(headless=True, verbose=False)) as crawler:
-            result = await crawler.arun(url=r'${url}', config=run_conf)
+            result = await crawler.arun(url=${pyStr(url)}, config=run_conf)
             if result.success and result.pdf:
-                with open(r'${outPath}', 'wb') as f:
+                with open(${pyStr(outPath)}, 'wb') as f:
                     f.write(result.pdf)
                 print(json.dumps({"success": True}))
             else:

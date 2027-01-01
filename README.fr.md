@@ -93,12 +93,12 @@ Ces 11 agents sont intégrés dans le code mais n'ont pas encore été testés �
 
 ## Installation : légère vs complète (~5 Go)
 
-**Prérequis** : Node.js 20+ (recommandé : 22+ ou 24+) et Git.  
+**Prérequis** : Node.js 22+ (recommandé : 24+) et Git.  
 L'installation complète avec l'IA locale embarquée, les embeddings, la dictée vocale Whisper et Chromium atteint **environ 5 Go** sur le disque. Deux scripts et commandes sont fournis selon votre besoin.
 
 ### Option 1 : Installation légère (recommandée avec une API ou Ollama / LM Studio)
 
-N'installe pas les runtimes IA embarqués lourds (`node-llama-cpp`, `@xenova/transformers`, `@huggingface/transformers`). L'application démarre rapidement et bascule proprement en mode dégradé sans erreur pour la recherche sémantique locale.
+N'installe pas les runtimes IA embarqués lourds (`node-llama-cpp`, `@huggingface/transformers`). L'application démarre rapidement et bascule proprement en mode dégradé sans erreur pour la recherche sémantique locale.
 
 - **Windows (double-clic)** : `install-light.bat`
 - **PowerShell** :
@@ -112,7 +112,7 @@ N'installe pas les runtimes IA embarqués lourds (`node-llama-cpp`, `@xenova/tra
 
 ### Option 2 : Installation globale / complète (~5 Go)
 
-Installe l'ensemble des dépendances, y compris le moteur GGUF embarqué (`node-llama-cpp`), les embeddings locaux (`@xenova/transformers`), la dictée vocale Whisper (`@huggingface/transformers`) et Chromium pour Playwright.
+Installe l'ensemble des dépendances, y compris le moteur GGUF embarqué (`node-llama-cpp`), les embeddings locaux et la dictée vocale Whisper (`@huggingface/transformers`) et Chromium pour Playwright.
 
 - **Windows (double-clic)** : `install-full.bat`
 - **PowerShell** :
@@ -131,16 +131,23 @@ Pour le mode 100 % local :
 
 ### Paquets Python (installation légère et complète)
 
-Certains agents exécutent des scripts Python. Il leur faut Python 3, accessible par la commande `python` dans votre `PATH`, et les paquets ci-dessous. Les scripts d'installation ne les ajoutent pas : installez seulement ceux dont vous avez besoin.
+Certains agents exécutent des scripts Python. Il leur faut Python 3 dans votre `PATH` (`python` sous Windows, `python3` ailleurs) et les paquets ci-dessous. Les scripts d'installation ne les ajoutent pas : installez seulement ceux dont vous avez besoin.
 
 | Pour | Commande |
 |---|---|
-| Office (Word, Excel, PowerPoint) | `pip install openpyxl python-docx docxtpl python-pptx formulas reportlab` |
+| Office (Word, Excel, PowerPoint) | `pip install openpyxl python-docx docxtpl docxcompose python-pptx formulas reportlab PyPDF2` |
 | Analyse de fichiers | `pip install pandas lxml openpyxl xlrd pyxlsb odfpy` |
 | Scraping, SEO, prix, recherche approfondie | `pip install crawl4ai beautifulsoup4`, puis `crawl4ai-setup` (installe son navigateur) |
 | OCR des PDF scannés | `pip install pymupdf` |
 | Réseaux sociaux (Telegram) | `pip install telethon` |
 | Contrôle du bureau (Windows uniquement) | `pip install pywinauto` |
+
+Sous Linux et macOS, installez-les dans `backend-node/.venv`, que l'application utilise d'elle-même s'il existe :
+
+```bash
+python3 -m venv backend-node/.venv
+backend-node/.venv/bin/pip install openpyxl python-docx docxtpl docxcompose python-pptx formulas reportlab PyPDF2
+```
 
 ---
 
@@ -155,6 +162,8 @@ Deux façons de démarrer Ruche Agent, plus un mode développement :
 Double-cliquez sur **`Démarrer Ruche Agent.bat`**. Le script crée automatiquement les fichiers `.env` s'ils manquent, démarre l'application, attend qu'elle soit prête, puis ouvre le navigateur sur `http://localhost:3010`. *(Le premier démarrage, et le premier après une mise à jour, peuvent prendre quelques minutes : l'interface est alors compilée.)*
 
 **Option B - Ligne de commande (Windows, macOS, Linux)**
+
+Sous Linux et macOS, `./start-ruche-agent.sh` installe ce qui manque (installation légère), démarre l'application et ouvre votre navigateur. Ou, sur tous les systèmes :
 
 ```bash
 cd backend-node
@@ -211,13 +220,13 @@ Dans la barre d'action d'une conversation :
 
 ### 5. Réglages utiles dans l'interface
 
-- **Apparence** : basculez entre le mode **sombre** et **clair** (enregistré immédiatement et conservé au redémarrage) et choisissez une couleur d'accent personnalisée.
-- **Langue** : 15 langues disponibles (anglais par défaut).
+- **Apparence** : basculez entre le mode **sombre** et **clair** et choisissez une couleur d'accent personnalisée.
+- **Langue** : 15 langues disponibles (anglais par défaut). Comme l'apparence, votre choix est enregistré immédiatement sur votre ordinateur et conservé au redémarrage.
 - **Mémoire** : consultez, modifiez ou supprimez les faits mémorisés entre les conversations.
 - **Skills** : activez/désactivez les skills embarqués ou créez les vôtres.
 - **MCP** : activez/désactivez les serveurs du catalogue ou ajoutez vos propres serveurs MCP (stdio ou SSE).
 - **Secrets** : stockez des clés API ou variables d'environnement (`$env:MA_CLE`) réutilisables par les outils et serveurs MCP sans jamais les écrire dans le chat. Une commande ne reçoit que les secrets qu'elle cite ou demande explicitement.
-- **Vérification / Confirmation** : activez le mode confirmation pour valider manuellement les actions sensibles avant qu'elles ne s'exécutent.
+- **Vérification / Confirmation** : en mode Auto, les commandes courantes dans le projet (lire, compiler, tester, commit local) se lancent sans demander. Les autres commandes, les envois et les suppressions demandent votre accord, avec un choix « Toujours autoriser » par outil. Le projet, c'est le dossier de la conversation et les dossiers que vous citez dans vos messages. Après la lecture d'un contenu extérieur (page web, e-mail, message), lancer du code redemande votre accord. Activez le mode confirmation pour valider chaque action. « Isoler les commandes dans Docker » fait tourner les commandes des agents dans un conteneur qui ne voit que le dossier du projet, sans accès à Internet : elles se lancent alors sans demander (désactivé par défaut). L'application n'a pas besoin de Docker : cette option n'apparaît que s'il est installé.
 
 ---
 
@@ -334,7 +343,7 @@ Ce projet repose sur de nombreux outils open source, modèles et inspirations :
 - **Inspirations et bases** : [OpenHands](https://github.com/All-Hands-AI/OpenHands) (base de l'interface, skills et fichiers de traduction), [Hermes Agent](https://github.com/NousResearch/Hermes-Agent) (inspiration pour la compression de contexte et la mémoire persistante).
 - **Frontend** : [Svelte 5](https://svelte.dev/), [SvelteKit](https://kit.svelte.dev/), [Tailwind CSS](https://tailwindcss.com/), [Vite](https://vitejs.dev/), `svelte-i18n`, `marked`, `DOMPurify`, [Mermaid](https://mermaid.js.org/).
 - **Backend et données** : [Node.js](https://nodejs.org/), [TypeScript](https://www.typescriptlang.org/), [Express](https://expressjs.com/), `better-sqlite3`, `ws`, `axios`, `knex`, `pg`, `mysql2`, `mssql`, `dotenv`, `multer`, `open`.
-- **IA locale et modèles** : [`node-llama-cpp`](https://github.com/withcatai/node-llama-cpp), [Transformers.js](https://huggingface.co/docs/transformers.js) (`@xenova/transformers` et `@huggingface/transformers`), `BAAI/bge-m3`, Whisper, Gemma (Google), [Ollama](https://ollama.com/).
+- **IA locale et modèles** : [`node-llama-cpp`](https://github.com/withcatai/node-llama-cpp), [Transformers.js](https://huggingface.co/docs/transformers.js) (`@huggingface/transformers`), `BAAI/bge-m3`, Whisper, Gemma (Google), [Ollama](https://ollama.com/).
 - **Protocole d'outils** : [Model Context Protocol SDK](https://modelcontextprotocol.io/) (`@modelcontextprotocol/sdk`) et `uv` / `uvx` d'Astral.
 - **Bureautique, documents, OCR et visuels** : `exceljs`, `pdf-parse`, `officeparser`, `mammoth`, `adm-zip`, `archiver`, `node-unrar-js`, [Tesseract.js](https://tesseract.projectnaptha.com/), `sharp`, [Lucide](https://lucide.dev/) (`lucide-static`).
 - **Web, scraping et automatisation** : [Playwright](https://playwright.dev/), `cheerio`, Crawl4AI.

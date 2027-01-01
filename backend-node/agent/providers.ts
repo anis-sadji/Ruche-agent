@@ -18,6 +18,11 @@ import { DATA_DIR } from '../data-dir';
 // failure must never affect the real request/response flow.
 const DEBUG_LOG_PATH = path.join(DATA_DIR, 'anthropic-stream-debug.log');
 const DEBUG_LOG_MAX_BYTES = 5 * 1024 * 1024;
+function argsShape(raw: string): string {
+  const mask = (part: string) => part.replace(/[^\s{}[\]",:\\]/g, 'x');
+  return raw.length <= 200 ? mask(raw) : `${mask(raw.slice(0, 100))}...${mask(raw.slice(-100))}`;
+}
+
 function debugLog(line: string): void {
   try {
     if (fs.existsSync(DEBUG_LOG_PATH) && fs.statSync(DEBUG_LOG_PATH).size > DEBUG_LOG_MAX_BYTES) {
@@ -582,10 +587,9 @@ function toolArgsParseErrorMarker(rawArgs: string, likelyTruncated: boolean): Re
   // fired on a genuinely SHORT payload once (472 characters, a 4-item todo
   // list -- far too small to plausibly be a length cutoff), which the
   // original message below wrongly blamed on being "too large" regardless.
-  // Logging a snippet of the actual raw string here means the NEXT time
-  // this happens on something that small, it's directly inspectable
-  // instead of another round of guessing from the outside.
-  debugLog(`toolArgsParseError likelyTruncated=${likelyTruncated} len=${rawArgs.length} raw=${rawArgs.slice(0, 2000)}`);
+  // The log keeps the punctuation at both ends, enough to see what broke the
+  // JSON, never the content itself (it can hold emails, files or passwords).
+  debugLog(`toolArgsParseError likelyTruncated=${likelyTruncated} len=${rawArgs.length} shape=${argsShape(rawArgs)}`);
   const cause = likelyTruncated
     ? "la réponse du modèle s'est arrêtée avant la fin (limite de longueur de sortie atteinte) en plein milieu de cet appel d'outil"
     : "le JSON généré pour cet appel d'outil est invalide (pas un problème de taille -- vérifie la syntaxe : guillemets, virgules, accolades/crochets bien fermés)";

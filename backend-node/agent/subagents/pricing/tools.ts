@@ -1,22 +1,18 @@
+import { runPython } from '../../platform';
 import fs from 'fs/promises';
 import * as fsSync from 'fs';
 import path from 'path';
-import { exec } from 'child_process';
-import util from 'util';
 import Database from 'better-sqlite3';
 import { DATA_DIR } from '../../../data-dir';
 import { webSearch, type ToolLlmConfig } from '../../tools';
+import { pyStr } from '../../python-literal';
 
-const execAsync = util.promisify(exec);
-const PY_EXEC_OPTS = { maxBuffer: 20 * 1024 * 1024, env: { ...process.env, PYTHONIOENCODING: 'utf-8' } };
+const PY_EXEC_OPTS = { maxBuffer: 20 * 1024 * 1024 };
 
 function errText(e: unknown): string {
   return e instanceof Error ? e.message : String(e);
 }
 
-function pyStr(s: string): string {
-  return `r'''${s.replace(/'''/g, "' ''")}'''`;
-}
 
 // Maps this app's own LLM profile (any provider the user configured, or
 // 'local'/'ollama') onto Crawl4AI's LiteLLM-style "provider/model" string --
@@ -55,7 +51,7 @@ async function runPyScript(script: string, tag: string, workspaceDir: string): P
   const scriptPath = path.join(workspaceDir, `_pricing_${tag}_${Date.now()}_${Math.random().toString(36).slice(2)}.py`);
   await fs.writeFile(scriptPath, script, 'utf8');
   try {
-    const { stdout } = await execAsync(`python "${scriptPath}"`, PY_EXEC_OPTS);
+    const { stdout } = await runPython(scriptPath, PY_EXEC_OPTS);
     const lastLine = stdout
       .trim()
       .split('\n')

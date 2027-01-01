@@ -93,12 +93,12 @@ These 11 agents are implemented in the codebase but have not been extensively te
 
 ## Installation: light vs full (~5 GB)
 
-**Requirements**: Node.js 20+ (22+ or 24+ recommended) and Git.  
+**Requirements**: Node.js 22+ (24+ recommended) and Git.  
 The full setup with embedded local AI, embeddings, Whisper voice dictation, and Chromium uses **around 5 GB** on disk. Two options are provided depending on what you need.
 
 ### Option 1: Light install (recommended for cloud APIs or Ollama / LM Studio)
 
-Skips the heavy embedded AI packages (`node-llama-cpp`, `@xenova/transformers`, `@huggingface/transformers`). Installs quickly and falls back gracefully without errors when local embeddings aren't present.
+Skips the heavy embedded AI packages (`node-llama-cpp`, `@huggingface/transformers`). Installs quickly and falls back gracefully without errors when local embeddings aren't present.
 
 - **Windows (double-click)**: `install-light.bat`
 - **PowerShell**:
@@ -112,7 +112,7 @@ Skips the heavy embedded AI packages (`node-llama-cpp`, `@xenova/transformers`, 
 
 ### Option 2: Full / global install (~5 GB)
 
-Installs everything, including the embedded GGUF engine (`node-llama-cpp`), local embeddings (`@xenova/transformers`), local Whisper voice dictation (`@huggingface/transformers`), and Playwright Chromium.
+Installs everything, including the embedded GGUF engine (`node-llama-cpp`), local embeddings and Whisper voice dictation (`@huggingface/transformers`), and Playwright Chromium.
 
 - **Windows (double-click)**: `install-full.bat`
 - **PowerShell**:
@@ -131,16 +131,23 @@ Notes for 100% local mode:
 
 ### Python packages (light and full install)
 
-Some agents run Python scripts. They need Python 3, available as `python` on your `PATH`, plus the packages below. The install scripts do not add them, so install only the ones you use:
+Some agents run Python scripts. They need Python 3 on your `PATH` (`python` on Windows, `python3` elsewhere), plus the packages below. The install scripts do not add them, so install only the ones you use:
 
 | For | Command |
 |---|---|
-| Office (Word, Excel, PowerPoint) | `pip install openpyxl python-docx docxtpl python-pptx formulas reportlab` |
+| Office (Word, Excel, PowerPoint) | `pip install openpyxl python-docx docxtpl docxcompose python-pptx formulas reportlab PyPDF2` |
 | File analysis | `pip install pandas lxml openpyxl xlrd pyxlsb odfpy` |
 | Scraping, SEO, pricing, deep research | `pip install crawl4ai beautifulsoup4`, then `crawl4ai-setup` (installs its browser) |
 | OCR of scanned PDFs | `pip install pymupdf` |
 | Social (Telegram) | `pip install telethon` |
 | Desktop control (Windows only) | `pip install pywinauto` |
+
+On Linux and macOS, install them in `backend-node/.venv`, which the app uses on its own when it exists:
+
+```bash
+python3 -m venv backend-node/.venv
+backend-node/.venv/bin/pip install openpyxl python-docx docxtpl docxcompose python-pptx formulas reportlab PyPDF2
+```
 
 ---
 
@@ -155,6 +162,8 @@ You have two ways to launch Ruche Agent, plus a development mode:
 Double-click **`Démarrer Ruche Agent.bat`**. It automatically creates `.env` files if missing, starts the app, waits until it is ready, and opens your browser on `http://localhost:3010`. *(The first start, and the first one after an update, can take a few minutes: the interface is compiled then.)*
 
 **Option B - Command line (Windows, macOS, Linux)**
+
+On Linux and macOS, `./start-ruche-agent.sh` installs what is missing (light install), starts the app, and opens your browser. Or, on any system:
 
 ```bash
 cd backend-node
@@ -211,13 +220,13 @@ From the conversation toolbar:
 
 ### 5. App settings overview
 
-- **Appearance**: toggle between **dark** and **light** mode (saved immediately and persisted across restarts) and pick a custom accent color.
-- **Language**: 15 languages available (English default).
+- **Appearance**: toggle between **dark** and **light** mode and pick a custom accent color.
+- **Language**: 15 languages available (English default). Like the appearance, your choice is saved immediately on your computer and kept across restarts.
 - **Memory**: view, edit, or delete facts remembered across conversations.
 - **Skills**: enable/disable bundled skills or author your own.
 - **MCP**: toggle catalog MCP servers or add custom stdio/SSE servers.
 - **Secrets**: store API keys and environment variables (`$env:MY_KEY`) for tools and MCP servers without pasting them into chat. A command only receives the secrets it names or explicitly requests.
-- **Verification / Confirmation**: turn on confirmation mode to approve sensitive actions before they run.
+- **Verification / Confirmation**: in Auto mode, everyday commands inside the project (read, build, test, local commit) run without asking. Other commands, outgoing messages, and deletions ask for your approval, with an "Always allow" choice per tool. The project is the conversation folder plus the folders you name in your messages. Once outside content (web page, email, message) has been read, running code asks again. Turn on confirmation mode to approve every action. "Isolate commands in Docker" runs the agents' commands in a container that only sees the project folder, with no internet access, so they run without asking (off by default). The app does not need Docker: this option only appears when it is installed.
 
 ---
 
@@ -334,7 +343,7 @@ This project builds on many open-source tools, models, and inspirations:
 - **Core inspirations and foundations**: [OpenHands](https://github.com/All-Hands-AI/OpenHands) (UI foundation, bundled skills, and translation files), [Hermes Agent](https://github.com/NousResearch/Hermes-Agent) (inspiration for context compression and persistent memory).
 - **Frontend**: [Svelte 5](https://svelte.dev/), [SvelteKit](https://kit.svelte.dev/), [Tailwind CSS](https://tailwindcss.com/), [Vite](https://vitejs.dev/), `svelte-i18n`, `marked`, `DOMPurify`, [Mermaid](https://mermaid.js.org/).
 - **Backend & data**: [Node.js](https://nodejs.org/), [TypeScript](https://www.typescriptlang.org/), [Express](https://expressjs.com/), `better-sqlite3`, `ws`, `axios`, `knex`, `pg`, `mysql2`, `mssql`, `dotenv`, `multer`, `open`.
-- **Local AI & models**: [`node-llama-cpp`](https://github.com/withcatai/node-llama-cpp), [Transformers.js](https://huggingface.co/docs/transformers.js) (`@xenova/transformers` and `@huggingface/transformers`), `BAAI/bge-m3`, Whisper, Gemma (Google), [Ollama](https://ollama.com/).
+- **Local AI & models**: [`node-llama-cpp`](https://github.com/withcatai/node-llama-cpp), [Transformers.js](https://huggingface.co/docs/transformers.js) (`@huggingface/transformers`), `BAAI/bge-m3`, Whisper, Gemma (Google), [Ollama](https://ollama.com/).
 - **Tool protocol**: [Model Context Protocol SDK](https://modelcontextprotocol.io/) (`@modelcontextprotocol/sdk`) and Astral's `uv` / `uvx`.
 - **Office, documents, OCR & visuals**: `exceljs`, `pdf-parse`, `officeparser`, `mammoth`, `adm-zip`, `archiver`, `node-unrar-js`, [Tesseract.js](https://tesseract.projectnaptha.com/), `sharp`, [Lucide](https://lucide.dev/) (`lucide-static`).
 - **Web, scraping & automation**: [Playwright](https://playwright.dev/), `cheerio`, Crawl4AI.

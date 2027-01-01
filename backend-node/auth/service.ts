@@ -14,7 +14,7 @@ export function getGoogleOAuthClient() {
   return new google.auth.OAuth2(clientId, clientSecret, GOOGLE_REDIRECT_URI);
 }
 
-export function generateGoogleAuthUrl(state?: string): string {
+export function generateGoogleAuthUrl(state: string): string {
   return getGoogleOAuthClient().generateAuthUrl({
     access_type: 'offline',
     scope: [
@@ -29,7 +29,7 @@ export function generateGoogleAuthUrl(state?: string): string {
       'https://www.googleapis.com/auth/userinfo.email'
     ],
     prompt: 'consent',
-    ...(state ? { state } : {})
+    state
   });
 }
 
@@ -116,7 +116,7 @@ export function getMsalConfig() {
   };
 }
 
-export async function generateMicrosoftAuthUrl(state?: string): Promise<string> {
+export async function generateMicrosoftAuthUrl(state: string): Promise<string> {
   const pca = new msal.ConfidentialClientApplication(getMsalConfig());
   return pca.getAuthCodeUrl({
     // The AUTHORIZE step (unlike a single token request) can ask for scopes
@@ -129,7 +129,7 @@ export async function generateMicrosoftAuthUrl(state?: string): Promise<string> 
     scopes: [...MICROSOFT_SCOPES, ...MICROSOFT_GRAPH_SCOPES],
     redirectUri: MICROSOFT_REDIRECT_URI,
     prompt: "select_account",
-    ...(state ? { state } : {})
+    state
   });
 }
 

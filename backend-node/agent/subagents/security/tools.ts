@@ -4,6 +4,7 @@ import * as fsSync from 'fs';
 import path from 'path';
 import os from 'os';
 import util from 'util';
+import { isWindows } from '../../platform';
 
 const execFileAsync = util.promisify(execFile);
 const SCAN_TIMEOUT_MS = 180_000;
@@ -44,7 +45,7 @@ function findBackendRoot(): string | null {
 // just the preferred path when present.
 function resolveBinary(name: 'gitleaks' | 'osv-scanner'): string {
   const root = findBackendRoot();
-  if (!root) return name;
+  if (!root || !isWindows) return name;
   const bundled = path.join(root, 'vendor', 'security', `${name}.exe`);
   return fsSync.existsSync(bundled) ? bundled : name;
 }
@@ -68,7 +69,7 @@ function resolveBinary(name: 'gitleaks' | 'osv-scanner'): string {
 // language-agnostic and still cover those files.
 function resolveBanditPython(): string | null {
   const root = findBackendRoot();
-  if (!root) return null;
+  if (!root || !isWindows) return null;
   const bundled = path.join(root, 'vendor', 'bandit', 'python', 'python.exe');
   return fsSync.existsSync(bundled) ? bundled : null;
 }

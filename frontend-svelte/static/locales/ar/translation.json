@@ -43,7 +43,6 @@
   "SETTINGS$LANGUAGE": "اللغة",
   "ANALYTICS$SEND_ANONYMOUS_DATA": "إرسال بيانات الاستخدام المجهولة",
   "SETTINGS$SAVING": "جار الحفظ...",
-  "SETTINGS$SAVE_CHANGES": "حفظ التغييرات",
   "SETTINGS$NAV_APPLICATION": "التطبيق",
   "SETTINGS$NAV_SECRETS": "أسرار",
   "SETTINGS$NAV_LLM": "LLM",
@@ -236,7 +235,7 @@
   "BUTTON$ACCEPT": "قبول",
   "BUTTON$REJECT": "رفض",
   "CONVERSATION$MODE_AUTO": "تلقائي",
-  "CONVERSATION$MODE_AUTO_HINT": "يتصرف الوكيل من تلقاء نفسه، دون الحاجة إلى تأكيد.",
+  "CONVERSATION$MODE_AUTO_HINT": "يتصرف الوكيل من تلقاء نفسه، ويطلب موافقتك قبل الإجراءات الحساسة فقط.",
   "CONVERSATION$MODE_PLAN": "خطة",
   "CONVERSATION$MODE_PLAN_HINT": "يكتفي الوكيل بوصف ما سيفعله -- لا يمكنه تنفيذ أي إجراء.",
   "CONVERSATION$MODE_MODIFICATION": "تعديل",
@@ -284,5 +283,14 @@
   "AUTH_WINDOW$SUCCESS_TITLE": "{provider}: تم التحقق بنجاح ✅",
   "AUTH_WINDOW$SUCCESS_CLOSING": "سيتم إغلاق هذه النافذة تلقائيًا...",
   "AUTH_WINDOW$ERROR_TITLE": "خطأ في {provider} ❌",
-  "AUTH_WINDOW$ERROR_CLOSE_MANUALLY": "يمكنك إغلاق هذا التبويب."
+  "AUTH_WINDOW$ERROR_CLOSE_MANUALLY": "يمكنك إغلاق هذا التبويب.",
+  "BUTTON$ALWAYS_ALLOW": "السماح دائمًا",
+  "SETTINGS$CONFIRM_SENSITIVE": "السؤال قبل الإجراءات الحساسة",
+  "SETTINGS$CONFIRM_SENSITIVE_TOOLTIP": "ينتظر موافقتك قبل تشغيل أمر غير معتاد أو إرسال رسالة أو حذف شيء. الأوامر اليومية داخل المشروع تعمل دون سؤال.",
+  "SETTINGS$ALWAYS_ALLOWED": "إجراءات مسموح بها دائمًا",
+  "SETTINGS$ALWAYS_ALLOWED_REMOVE": "السؤال مجددًا",
+  "ERROR$FILE_CAN_RUN": "يمكن لهذا الملف تشغيل برنامج أو أنه موجود على الشبكة. افتحه من مجلده إذا كنت تثق به.",
+  "SETTINGS$ISOLATE_COMMANDS": "عزل الأوامر في Docker",
+  "SETTINGS$ISOLATE_COMMANDS_TOOLTIP": "تعمل أوامر الوكلاء في حاوية لا ترى سوى مجلد المشروع، من دون إنترنت. يتطلب Docker Desktop.",
+  "SETTINGS$ISOLATE_COMMANDS_NO_DOCKER": "Docker غير مشغّل: سيتم رفض الأوامر حتى تقوم بتشغيله."
 }

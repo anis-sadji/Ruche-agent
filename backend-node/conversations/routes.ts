@@ -6,6 +6,7 @@ import archiver from 'archiver';
 import axios from 'axios';
 import { conversationManager, getWorkspaceDir } from './manager';
 import { openApplication } from '../agent/tools';
+import { isExecutableFile, isNetworkPath, isPublicUrl, publicHttpAgent, publicHttpsAgent } from '../safe-files';
 
 export const router = express.Router();
 
@@ -138,8 +139,15 @@ router.post('/:id/open-file', async (req, res) => {
   const requested = String(req.body.path ?? '');
   if (!requested) return res.status(400).json({ error: 'path required' });
   const resolved = path.isAbsolute(requested) ? requested : path.join(getWorkspaceDir(req.params.id), requested);
+  if (isNetworkPath(resolved)) {
+    return res.status(403).json({ error: 'Files on a network share are not opened from here.' });
+  }
   if (!fs.existsSync(resolved)) {
     return res.status(404).json({ error: 'File not found' });
+  }
+  // realpath: a link named report.pdf can point to a program.
+  if (isExecutableFile(resolved) || isExecutableFile(fs.realpathSync(resolved))) {
+    return res.status(403).json({ error: 'This type of file can run a program, so it is not opened from here. Open it from its folder if you trust it.' });
   }
   try {
     // openApplication never throws on a normal failure (only on abort) --
@@ -174,7 +182,7 @@ router.get('/:id/download-image', async (req, res) => {
   } catch {
     return res.status(400).json({ error: 'Invalid url' });
   }
-  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+  if (!isPublicUrl(parsed)) {
     return res.status(400).json({ error: 'Invalid url' });
   }
   try {
@@ -182,9 +190,19 @@ router.get('/:id/download-image', async (req, res) => {
       responseType: 'stream',
       timeout: 15_000,
       maxContentLength: 25 * 1024 * 1024,
+      proxy: false,
+      httpAgent: publicHttpAgent,
+      httpsAgent: publicHttpsAgent,
+      beforeRedirect: (options: Record<string, any>) => {
+        if (!isPublicUrl(new URL(options.href))) throw new Error('Refused: redirected to a private address');
+      },
       headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36' }
     });
     const contentType = String(upstream.headers['content-type'] ?? 'application/octet-stream');
+    if (!/^image\//i.test(contentType)) {
+      upstream.data.destroy();
+      return res.status(415).json({ error: 'Not an image' });
+    }
     const extFromType = contentType.split('/')[1]?.split(';')[0];
     const baseName = path.basename(parsed.pathname).split('?')[0] || 'image';
     const filename = baseName.includes('.') ? baseName : `${baseName}.${extFromType || 'jpg'}`;
@@ -202,8 +220,12 @@ router.post('/:id/interrupt', (req, res) => {
 });
 
 router.post('/:id/respond-confirmation', (req, res) => {
-  const accepted = !!req.body.accept;
-  const ok = conversationManager.respondToConfirmation(req.params.id, accepted);
+  const accepted = req.body.accept === true;
+  const actionId = typeof req.body.action_id === 'string' ? req.body.action_id : undefined;
+  const ok = conversationManager.respondToConfirmation(req.params.id, accepted, {
+    actionId,
+    always: req.body.always === true
+  });
   if (!ok) return res.status(404).json({ error: 'No pending confirmation' });
   res.json({ success: true });
 });

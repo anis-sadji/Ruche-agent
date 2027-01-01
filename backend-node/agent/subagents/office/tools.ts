@@ -2,8 +2,10 @@ import fs from 'fs/promises';
 import * as fsSync from 'fs';
 import path from 'path';
 import { BACKEND_DIR } from '../../../app-paths';
+import { isWindows, runPython } from '../../platform';
 import ExcelJS from 'exceljs';
 import { chromium } from 'playwright';
+import { pyOptStr, pyStr, pyValue } from '../../python-literal';
 import {
   checkpointExistingFile,
   recordFileCheckpoint,
@@ -288,11 +290,11 @@ async function resolveSlideBackgroundImages(slides: unknown[], workspaceDir: str
 }
 
 // Bug found live 2026-08-14 alongside the one above, same DB-confirmed
-// failed call: a rejected execAsync (the Python script exited non-zero)
+// failed call: a rejected runPython (the Python script exited non-zero)
 // carries the actual useful detail on the error object's own `.stdout`/
 // `.stderr` -- e.message is just "Command failed: python ...", the generic
 // wrapper text, nothing about WHY. A few call sites here had no try/catch
-// around execAsync at all, so that exception fell through to runTool's
+// around runPython at all, so that exception fell through to runTool's
 // outer catch (agent/tools.ts), which only ever reads e.message -- the
 // model (and the person reading its reply) saw "Error: Command failed:
 // python ..." with zero indication of the real Python exception, exactly
@@ -305,20 +307,20 @@ function formatExecError(e: unknown): string {
 }
 
 export async function readExcel(filePath: string, sheetName?: string): Promise<string> {
-  const scriptPath = path.join(path.dirname(filePath), 'read_excel.py');
+  const scriptPath = path.join(path.dirname(filePath), scriptName('read_excel'));
   const pyScript = `
 import sys
 import openpyxl
 
 def main():
     try:
-        wb = openpyxl.load_workbook(r'${filePath}', data_only=True)
+        wb = openpyxl.load_workbook(${pyStr(filePath)}, data_only=True)
         sheet_names = wb.sheetnames
         if len(sheet_names) == 0:
             print(f"'{filePath}' has no sheets.")
             sys.exit(0)
             
-        target = '${sheetName || ''}'
+        target = ${pyStr(sheetName || '')}
         if target and target not in sheet_names:
             print(f"No sheet named '{target}' in this workbook. Sheets: {', '.join(sheet_names)}.")
             sys.exit(0)
@@ -348,7 +350,7 @@ if __name__ == '__main__':
 `;
   await fs.writeFile(scriptPath, pyScript, 'utf8');
   try {
-    const { stdout } = await execAsync(`python "${scriptPath}"`);
+    const { stdout } = await runPython(scriptPath);
     await fs.unlink(scriptPath).catch(()=>{});
     return stdout.trim();
   } catch (e) {
@@ -368,20 +370,20 @@ if __name__ == '__main__':
 // openpyxl itself identifies as real formulas (data_type == 'f'), not every
 // literal value too -- the caller already knows the literals it wrote.
 export async function evaluateExcelFormulas(filePath: string, sheetName?: string, cells?: string[]): Promise<string> {
-  const scriptPath = path.join(path.dirname(filePath), 'eval_formulas.py');
-  const cellsPy = cells && cells.length > 0 ? `[${cells.map((c) => `'${c.toUpperCase()}'`).join(', ')}]` : '[]';
+  const scriptPath = path.join(path.dirname(filePath), scriptName('eval_formulas'));
+  const cellsPy = pyValue((cells ?? []).map((c) => String(c).toUpperCase()));
   const pyScript = `
 import sys, re
 import openpyxl
 
 def main():
     try:
-        wb = openpyxl.load_workbook(r'${filePath}', data_only=False)
+        wb = openpyxl.load_workbook(${pyStr(filePath)}, data_only=False)
     except Exception as e:
         print(f"Can't open workbook: {e}")
         sys.exit(1)
 
-    target_sheet = ${sheetName ? `'${sheetName}'` : 'None'}
+    target_sheet = ${pyOptStr(sheetName || undefined)}
     if target_sheet and target_sheet not in wb.sheetnames:
         print(f"No sheet named '{target_sheet}' in this workbook. Sheets: {', '.join(wb.sheetnames)}.")
         sys.exit(0)
@@ -403,7 +405,7 @@ def main():
 
     try:
         import formulas
-        xl = formulas.ExcelModel().loads(r'${filePath}').finish()
+        xl = formulas.ExcelModel().loads(${pyStr(filePath)}).finish()
         sol = xl.calculate()
     except Exception as e:
         print(f"Found {len(formula_cells)} formula cell(s) but could not evaluate them: {e}")
@@ -426,6 +428,10 @@ def main():
 
     for (sheet_title, addr), formula_text in sorted(formula_cells.items()):
         value = computed.get((sheet_title.upper(), addr), '(could not evaluate)')
+        # The formulas library cannot resolve ranges on a sheet whose name holds
+        # an apostrophe and answers #REF! for a formula that is correct in Excel.
+        if "'" in sheet_title and str(value) == '#REF!':
+            value = '(could not evaluate: the sheet name contains an apostrophe)'
         print(f"{sheet_title}!{addr} {formula_text} = {value}")
 
 if __name__ == '__main__':
@@ -433,7 +439,7 @@ if __name__ == '__main__':
 `;
   await fs.writeFile(scriptPath, pyScript, 'utf8');
   try {
-    const { stdout } = await execAsync(`python "${scriptPath}"`);
+    const { stdout } = await runPython(scriptPath);
     await fs.unlink(scriptPath).catch(() => {});
     return stdout.trim();
   } catch (e) {
@@ -459,7 +465,11 @@ if __name__ == '__main__':
 function findLibreOffice(): string | null {
   const candidates = [
     'C:\\Program Files\\LibreOffice\\program\\soffice.exe',
-    'C:\\Program Files (x86)\\LibreOffice\\program\\soffice.exe'
+    'C:\\Program Files (x86)\\LibreOffice\\program\\soffice.exe',
+    '/Applications/LibreOffice.app/Contents/MacOS/soffice',
+    '/usr/bin/soffice',
+    '/usr/bin/libreoffice',
+    '/snap/bin/libreoffice'
   ];
   for (const c of candidates) {
     if (fsSync.existsSync(c)) return c;
@@ -487,7 +497,7 @@ export async function previewOfficeFile(filePath: string, workspaceDir: string):
   const expectedPng = path.join(outDir, `${baseName}.png`);
   await fs.unlink(expectedPng).catch(() => {});
   try {
-    await execAsync(`"${soffice}" --headless --convert-to png --outdir "${outDir}" "${filePath}"`, { timeout: 60_000 });
+    await execFileAsync(soffice, ['--headless', '--convert-to', 'png', '--outdir', outDir, path.resolve(filePath)], { timeout: 60_000 });
   } catch (e) {
     return `Error converting file to an image: ${formatExecError(e)}`;
   }
@@ -570,7 +580,7 @@ export async function writeExcel(
   // borders, real number formats) -- not a decorated dashboard widget.
   const kpisJsonLiteral = toPythonJsonLiteral(kpisList);
 
-  const scriptPath = path.join(path.dirname(filePath), 'write_excel.py');
+  const scriptPath = path.join(path.dirname(filePath), scriptName('write_excel'));
   const pyScript = `
 import sys
 import json
@@ -601,11 +611,11 @@ from openpyxl.worksheet.table import Table, TableStyleInfo
 # without error, but confirmed live it silently has no effect on how new
 # cells actually render -- not a reliable place to carry a default font, so
 # BODY_FONT is applied explicitly per styled cell below instead).
-BODY_FONT = '${palette.bodyFont}'
-HEADER_FILL = PatternFill(start_color='${palette.accent}', end_color='${palette.accent}', fill_type='solid')
-ZEBRA_FILL = PatternFill(start_color='${palette.zebra}', end_color='${palette.zebra}', fill_type='solid')
-TOTAL_ROW_FILL = PatternFill(start_color='${palette.totalRow}', end_color='${palette.totalRow}', fill_type='solid')
-STAT_CARD_COLORS = ${JSON.stringify(palette.statColors)}
+BODY_FONT = ${pyStr(palette.bodyFont)}
+HEADER_FILL = PatternFill(start_color=${pyStr(palette.accent)}, end_color=${pyStr(palette.accent)}, fill_type='solid')
+ZEBRA_FILL = PatternFill(start_color=${pyStr(palette.zebra)}, end_color=${pyStr(palette.zebra)}, fill_type='solid')
+TOTAL_ROW_FILL = PatternFill(start_color=${pyStr(palette.totalRow)}, end_color=${pyStr(palette.totalRow)}, fill_type='solid')
+STAT_CARD_COLORS = ${pyValue(palette.statColors)}
 THIN_BORDER = Border(
     left=Side(style='thin', color='D9D9D9'),
     right=Side(style='thin', color='D9D9D9'),
@@ -615,13 +625,13 @@ THIN_BORDER = Border(
 
 def main():
     try:
-        file_is_new = not os.path.exists(r'${filePath}')
+        file_is_new = not os.path.exists(${pyStr(filePath)})
         if file_is_new:
-            wb = openpyxl.load_workbook(r'${templatePath}')
+            wb = openpyxl.load_workbook(${pyStr(templatePath)})
         else:
-            wb = openpyxl.load_workbook(r'${filePath}')
+            wb = openpyxl.load_workbook(${pyStr(filePath)})
 
-        target = '${sheetName || ''}'
+        target = ${pyStr(sheetName || '')}
         if file_is_new:
             # A brand-new workbook already has ONE default sheet ("Sheet")
             # -- bug found live: naming a sheet on a new file used to CREATE
@@ -1079,11 +1089,11 @@ def main():
         # anything else to lock. The retry/backoff loop moves to the
         # replace step itself, for the one case that's still a real lock
         # (someone has the file open in Excel right now).
-        _tmp_save_path = r'${filePath}' + f'.tmp{os.getpid()}'
+        _tmp_save_path = ${pyStr(filePath)} + f'.tmp{os.getpid()}'
         wb.save(_tmp_save_path)
         for _save_attempt in range(1, 10):
             try:
-                os.replace(_tmp_save_path, r'${filePath}')
+                os.replace(_tmp_save_path, ${pyStr(filePath)})
                 break
             except PermissionError:
                 if _save_attempt >= 9:
@@ -1129,7 +1139,7 @@ if __name__ == '__main__':
   // used elsewhere in this file for temp icon assets -- once openpyxl has
   // read and embedded the bytes, the temp file/dir serve no
   try {
-    const { stdout } = await execAsync(`python "${scriptPath}"`);
+    const { stdout } = await runPython(scriptPath);
     await fs.unlink(scriptPath).catch(() => {});
     await recordFileCheckpoint(
       filePath,
@@ -1216,7 +1226,7 @@ export async function createWordDocument(
   const titleLiteral = toPythonJsonLiteral(resolvedTitle);
   const subtitleLiteral = toPythonJsonLiteral(subtitle ?? '');
   const landscape = docStyle?.orientation === 'landscape';
-  const scriptPath = path.join(path.dirname(filePath), 'create_word.py');
+  const scriptPath = path.join(path.dirname(filePath), scriptName('create_word'));
   const pyScript = `
 import sys
 import os
@@ -1253,13 +1263,13 @@ def add_markdown_runs(paragraph, text):
             paragraph.add_run(part)
     return paragraph
 
-ACCENT = '${palette.accent}'
-ACCENT2 = '${palette.accent2}'
-ZEBRA = '${palette.zebra}'
-TOTAL_ROW = '${palette.totalRow}'
-CALLOUT_BG = '${palette.calloutBg}'
-CALLOUT_TEXT = '${palette.calloutText}'
-STAT_CARD_COLORS = ${JSON.stringify(palette.statColors)}
+ACCENT = ${pyStr(palette.accent)}
+ACCENT2 = ${pyStr(palette.accent2)}
+ZEBRA = ${pyStr(palette.zebra)}
+TOTAL_ROW = ${pyStr(palette.totalRow)}
+CALLOUT_BG = ${pyStr(palette.calloutBg)}
+CALLOUT_TEXT = ${pyStr(palette.calloutText)}
+STAT_CARD_COLORS = ${pyValue(palette.statColors)}
 
 def set_cell_shading(cell, hex_color):
     tcPr = cell._tc.get_or_add_tcPr()
@@ -1306,7 +1316,7 @@ def add_bullet_safe(doc, text):
 
 def main():
     try:
-        tpl = DocxTemplate(r'${templatePath}')
+        tpl = DocxTemplate(${pyStr(templatePath)})
         subdoc = tpl.new_subdoc()
         sections = ${sectionsJsonLiteral}
         for s in sections:
@@ -1415,11 +1425,11 @@ def main():
         tpl.render({'title': ${titleLiteral}, 'subtitle': ${subtitleLiteral}, 'body': subdoc})
         # Same atomic-save fix as writeExcel's own wb.save (temp file +
         # os.replace, 2026-08-19) -- see its doc comment.
-        _tmp_save_path = r'${filePath}' + f'.tmp{os.getpid()}'
+        _tmp_save_path = ${pyStr(filePath)} + f'.tmp{os.getpid()}'
         tpl.save(_tmp_save_path)
         for _save_attempt in range(1, 10):
             try:
-                os.replace(_tmp_save_path, r'${filePath}')
+                os.replace(_tmp_save_path, ${pyStr(filePath)})
                 break
             except PermissionError:
                 if _save_attempt >= 9:
@@ -1440,7 +1450,7 @@ if __name__ == '__main__':
 `;
   await fs.writeFile(scriptPath, pyScript, 'utf8');
   try {
-    await execAsync(`python "${scriptPath}"`);
+    await runPython(scriptPath);
     await fs.unlink(scriptPath).catch(() => {});
     await recordFileCheckpoint(filePath, `${existed ? 'Régénération' : 'Création'} de ${path.basename(filePath)} (thème ${theme})`, existed, backupPath);
     return (
@@ -1475,7 +1485,7 @@ export async function appendWordDocument(filePath: string, sections: DocSection[
 
   const sectionsJsonLiteral = toPythonJsonLiteral(sections);
   const statColorsLiteral = JSON.stringify(STAT_CARD_COLORS);
-  const scriptPath = path.join(path.dirname(filePath), 'append_word.py');
+  const scriptPath = path.join(path.dirname(filePath), scriptName('append_word'));
   const pyScript = `
 import sys
 import os
@@ -1579,7 +1589,7 @@ def add_bullet_safe(doc, text):
 
 def main():
     try:
-        doc = Document(r'${filePath}')
+        doc = Document(${pyStr(filePath)})
         sections = ${sectionsJsonLiteral}
         for s in sections:
             t = s.get('type')
@@ -1664,11 +1674,11 @@ def main():
                 doc.add_paragraph()
         # Same atomic-save fix as writeExcel's own wb.save (temp file +
         # os.replace, 2026-08-19) -- see its doc comment.
-        _tmp_save_path = r'${filePath}' + f'.tmp{os.getpid()}'
+        _tmp_save_path = ${pyStr(filePath)} + f'.tmp{os.getpid()}'
         doc.save(_tmp_save_path)
         for _save_attempt in range(1, 10):
             try:
-                os.replace(_tmp_save_path, r'${filePath}')
+                os.replace(_tmp_save_path, ${pyStr(filePath)})
                 break
             except PermissionError:
                 if _save_attempt >= 9:
@@ -1689,7 +1699,7 @@ if __name__ == '__main__':
 `;
   await fs.writeFile(scriptPath, pyScript, 'utf8');
   try {
-    await execAsync(`python "${scriptPath}"`);
+    await runPython(scriptPath);
     await fs.unlink(scriptPath).catch(() => {});
     await recordFileCheckpoint(filePath, `Ajout de contenu à ${path.basename(filePath)}`, existed, backupPath);
     return (
@@ -1726,7 +1736,7 @@ export async function editWordDocument(filePath: string, find: string, replace: 
 
   const findLiteral = toPythonJsonLiteral(find);
   const replaceLiteral = toPythonJsonLiteral(replace);
-  const scriptPath = path.join(path.dirname(filePath), 'edit_word.py');
+  const scriptPath = path.join(path.dirname(filePath), scriptName('edit_word'));
   const pyScript = `
 import sys
 import os
@@ -1748,7 +1758,7 @@ def iter_all_paragraphs(doc):
 
 def main():
     try:
-        doc = Document(r'${filePath}')
+        doc = Document(${pyStr(filePath)})
         matches = [p for p in iter_all_paragraphs(doc) if FIND in ''.join(r.text for r in p.runs)]
         if len(matches) == 0:
             print(f"Error: text not found -- no paragraph in the document contains exactly {FIND!r}. Use read_document_text first to copy the exact existing text (whitespace/punctuation must match exactly).")
@@ -1772,11 +1782,11 @@ def main():
             para.runs[0].text = new_text
         else:
             para.add_run(new_text)
-        _tmp_save_path = r'${filePath}' + f'.tmp{os.getpid()}'
+        _tmp_save_path = ${pyStr(filePath)} + f'.tmp{os.getpid()}'
         doc.save(_tmp_save_path)
         for _save_attempt in range(1, 10):
             try:
-                os.replace(_tmp_save_path, r'${filePath}')
+                os.replace(_tmp_save_path, ${pyStr(filePath)})
                 break
             except PermissionError:
                 if _save_attempt >= 9:
@@ -1797,7 +1807,7 @@ if __name__ == '__main__':
 `;
   await fs.writeFile(scriptPath, pyScript, 'utf8');
   try {
-    await execAsync(`python "${scriptPath}"`);
+    await runPython(scriptPath);
     await fs.unlink(scriptPath).catch(() => {});
     await recordFileCheckpoint(filePath, `Modification d'un passage de ${path.basename(filePath)}`, existed, backupPath);
     return `Replaced the matching passage in "${filePath}". ${undoCheckpointNote(existed, backupPath)}`;
@@ -2606,9 +2616,13 @@ export async function createPdfDocument(
 }
 
 
-import { exec } from 'child_process';
+import { execFile } from 'child_process';
 import util from 'util';
-const execAsync = util.promisify(exec);
+const execFileAsync = util.promisify(execFile);
+
+// A name of its own for each run: two actions in the same folder must not
+// share a script, nor overwrite a file of the user's.
+const scriptName = (tag: string) => `_office_${tag}_${Date.now()}_${Math.random().toString(36).slice(2)}.py`;
 
 
 export async function formatExcel(filePath: string, args: any): Promise<string> {
@@ -2622,7 +2636,7 @@ export async function formatExcel(filePath: string, args: any): Promise<string> 
 
   const styleJsonLiteral = toPythonJsonLiteral(style);
 
-  const scriptPath = path.join(path.dirname(filePath), 'format_excel.py');
+  const scriptPath = path.join(path.dirname(filePath), scriptName('format_excel'));
   const pyScript = `
 import sys
 import json
@@ -2633,8 +2647,8 @@ from openpyxl.styles import Font, PatternFill, Border, Side, Alignment
 
 def main():
     try:
-        wb = openpyxl.load_workbook(r'${filePath}')
-        target = '${sheetName || ''}'
+        wb = openpyxl.load_workbook(${pyStr(filePath)})
+        target = ${pyStr(sheetName || '')}
         if target:
             if target in wb.sheetnames:
                 sheet = wb[target]
@@ -2648,7 +2662,7 @@ def main():
         
         # openpyxl range string can be 'A1:B4' or 'A1'
         try:
-            cells = sheet['${range}']
+            cells = sheet[${pyStr(range)}]
         except Exception as e:
             print(f"Invalid range: {e}")
             sys.exit(1)
@@ -2680,11 +2694,11 @@ def main():
 
         # Same atomic-save fix as writeExcel's own wb.save (temp file +
         # os.replace, 2026-08-19) -- see its doc comment.
-        _tmp_save_path = r'${filePath}' + f'.tmp{os.getpid()}'
+        _tmp_save_path = ${pyStr(filePath)} + f'.tmp{os.getpid()}'
         wb.save(_tmp_save_path)
         for _save_attempt in range(1, 10):
             try:
-                os.replace(_tmp_save_path, r'${filePath}')
+                os.replace(_tmp_save_path, ${pyStr(filePath)})
                 break
             except PermissionError:
                 if _save_attempt >= 9:
@@ -2706,7 +2720,7 @@ if __name__ == '__main__':
 
   await fs.writeFile(scriptPath, pyScript, 'utf8');
   try {
-    await execAsync(`python "${scriptPath}"`);
+    await runPython(scriptPath);
     await fs.unlink(scriptPath).catch(()=>{});
     await recordFileCheckpoint(filePath, `Formatage appliqué sur ${range}`, existed, backupPath);
     return `Formatted range ${range} in "${filePath}". ${undoCheckpointNote(existed, backupPath)}`;
@@ -2743,7 +2757,7 @@ async function addExcelChart(
 
   const palette = DOCUMENT_THEME_PALETTES[resolveTheme(theme)];
   const chartClass = chartType === 'line' ? 'LineChart' : chartType === 'pie' ? 'PieChart' : 'BarChart';
-  const scriptPath = path.join(path.dirname(filePath), 'add_excel_chart.py');
+  const scriptPath = path.join(path.dirname(filePath), scriptName('add_excel_chart'));
   const pyScript = `
 import sys
 import os
@@ -2767,9 +2781,9 @@ from openpyxl.utils.cell import range_boundaries
 # pulls from the SAME STAT_CARD_COLORS rotation Word/PDF/PowerPoint/write_
 # excel's own KPI band already use, so a chart actually looks like it
 # belongs to the same document set instead of a bare openpyxl default.
-ACCENT = '${palette.accent}'
-STAT_CARD_COLORS = ${JSON.stringify(palette.statColors)}
-BODY_FONT = '${palette.bodyFont}'
+ACCENT = ${pyStr(palette.accent)}
+STAT_CARD_COLORS = ${pyValue(palette.statColors)}
+BODY_FONT = ${pyStr(palette.bodyFont)}
 
 def title_rich_text(text, color):
     cp = CharacterProperties(sz=1400, b=True, solidFill=color, latin=DrawingFont(typeface=BODY_FONT))
@@ -2786,12 +2800,12 @@ def style_axis(axis):
 
 def main():
     try:
-        wb = openpyxl.load_workbook(r'${filePath}')
-        sheet_name = '${sheet}'
+        wb = openpyxl.load_workbook(${pyStr(filePath)})
+        sheet_name = ${pyStr(sheet)}
         sheet = wb[sheet_name] if sheet_name and sheet_name in wb.sheetnames else wb.active
 
         chart = ${chartClass}()
-        chart.title = '${title}'
+        chart.title = ${pyStr(title)}
         chart.title.tx.rich.p[0].pPr = ParagraphProperties(
             defRPr=CharacterProperties(sz=1300, b=True, solidFill=ACCENT, latin=DrawingFont(typeface=BODY_FONT))
         )
@@ -2810,13 +2824,13 @@ def main():
         # the FIRST column is category labels, the rest are the real data
         # series -- split explicitly via set_categories() instead of
         # leaving that first column to be misread as another series.
-        min_col, min_row, max_col, max_row = range_boundaries('${dataRange}')
+        min_col, min_row, max_col, max_row = range_boundaries(${pyStr(dataRange)})
         data = Reference(sheet, min_col=min_col + 1, min_row=min_row, max_col=max_col, max_row=max_row)
         chart.add_data(data, titles_from_data=True)
         categories = Reference(sheet, min_col=min_col, min_row=min_row + 1, max_col=min_col, max_row=max_row)
         chart.set_categories(categories)
 
-        is_pie = '${chartType}' == 'pie'
+        is_pie = ${pyStr(chartType)} == 'pie'
         if is_pie:
             # A pie chart is one series with N categories -- color PER SLICE
             # (the conventional pie treatment) via individual DataPoints,
@@ -2832,7 +2846,7 @@ def main():
                 color = STAT_CARD_COLORS[i % len(STAT_CARD_COLORS)]
                 series.graphicalProperties.solidFill = color
                 series.graphicalProperties.line.solidFill = color
-                if '${chartType}' == 'line':
+                if ${pyStr(chartType)} == 'line':
                     series.graphicalProperties.line.width = 24000  # EMU, ~1.9pt
                     series.marker = Marker(symbol='circle', size=6)
                     series.marker.graphicalProperties = GraphicalProperties(solidFill=color, ln=LineProperties(solidFill='FFFFFF'))
@@ -2863,11 +2877,11 @@ def main():
         # os.replace, 2026-08-19) -- see its doc comment. This is the exact
         # tool a real transcript showed hitting the "repeated the same
         # action 3 times" stuck-loop over persistent EPERM locks.
-        _tmp_save_path = r'${filePath}' + f'.tmp{os.getpid()}'
+        _tmp_save_path = ${pyStr(filePath)} + f'.tmp{os.getpid()}'
         wb.save(_tmp_save_path)
         for _save_attempt in range(1, 10):
             try:
-                os.replace(_tmp_save_path, r'${filePath}')
+                os.replace(_tmp_save_path, ${pyStr(filePath)})
                 break
             except PermissionError:
                 if _save_attempt >= 9:
@@ -2888,7 +2902,7 @@ if __name__ == '__main__':
 `;
   await fs.writeFile(scriptPath, pyScript, 'utf8');
   try {
-    await execAsync(`python "${scriptPath}"`);
+    await runPython(scriptPath);
     await fs.unlink(scriptPath).catch(() => {});
     await recordFileCheckpoint(filePath, `Added ${chartType} chart to ${sheet}`, existed, backupPath);
     return `Chart ${chartType} added successfully to ${filePath}. ${undoCheckpointNote(existed, backupPath)}`;
@@ -2916,7 +2930,7 @@ async function addExcelConditionalFormatting(
     throw new Error(`Cannot add conditional formatting to non-existent file: ${filePath}`);
   }
   const optionsJsonLiteral = toPythonJsonLiteral(options);
-  const scriptPath = path.join(path.dirname(filePath), 'add_excel_cf.py');
+  const scriptPath = path.join(path.dirname(filePath), scriptName('add_excel_cf'));
   const pyScript = `
 import sys
 import os
@@ -2928,11 +2942,11 @@ from openpyxl.styles import PatternFill
 
 def main():
     try:
-        wb = openpyxl.load_workbook(r'${filePath}')
-        sheet_name = '${sheet}'
+        wb = openpyxl.load_workbook(${pyStr(filePath)})
+        sheet_name = ${pyStr(sheet)}
         sheet = wb[sheet_name] if sheet_name and sheet_name in wb.sheetnames else wb.active
         opts = ${optionsJsonLiteral}
-        rule_type = '${ruleType}'
+        rule_type = ${pyStr(ruleType)}
 
         if rule_type == 'colorScale':
             mid_color = opts.get('midColor')
@@ -2961,15 +2975,15 @@ def main():
             print(f"Error: unknown rule type {rule_type}")
             sys.exit(1)
 
-        sheet.conditional_formatting.add('${range}', rule)
+        sheet.conditional_formatting.add(${pyStr(range)}, rule)
         # Same atomic-save fix as writeExcel's own wb.save (temp file +
         # os.replace, 2026-08-19) -- see its doc comment. This is the other
         # tool a real transcript showed hitting persistent EPERM locks.
-        _tmp_save_path = r'${filePath}' + f'.tmp{os.getpid()}'
+        _tmp_save_path = ${pyStr(filePath)} + f'.tmp{os.getpid()}'
         wb.save(_tmp_save_path)
         for _save_attempt in range(1, 10):
             try:
-                os.replace(_tmp_save_path, r'${filePath}')
+                os.replace(_tmp_save_path, ${pyStr(filePath)})
                 break
             except PermissionError:
                 if _save_attempt >= 9:
@@ -2990,7 +3004,7 @@ if __name__ == '__main__':
 `;
   await fs.writeFile(scriptPath, pyScript, 'utf8');
   try {
-    await execAsync(`python "${scriptPath}"`);
+    await runPython(scriptPath);
     await fs.unlink(scriptPath).catch(() => {});
     await recordFileCheckpoint(filePath, `Added conditional formatting (${ruleType}) to ${range} in ${sheet || 'active sheet'}`, existed, backupPath);
     return `Conditional formatting (${ruleType}) applied to ${range} in "${filePath}". ${undoCheckpointNote(existed, backupPath)}`;
@@ -3045,7 +3059,7 @@ async function deleteExcelSheet(filePath: string, sheetName: string): Promise<st
   if (!sheetName.trim()) return `Refused: "sheet" was empty -- specify which sheet to delete.`;
 
   const sheetNameLiteral = toPythonJsonLiteral(sheetName);
-  const scriptPath = path.join(path.dirname(filePath), 'delete_excel_sheet.py');
+  const scriptPath = path.join(path.dirname(filePath), scriptName('delete_excel_sheet'));
   const pyScript = `
 import sys
 import os
@@ -3057,7 +3071,7 @@ SHEET_NAME = ${sheetNameLiteral}
 
 def main():
     try:
-        wb = openpyxl.load_workbook(r'${filePath}')
+        wb = openpyxl.load_workbook(${pyStr(filePath)})
         if SHEET_NAME not in wb.sheetnames:
             print(f"Error: no sheet named {SHEET_NAME!r} -- real sheets in this file: {wb.sheetnames}")
             sys.exit(1)
@@ -3065,11 +3079,11 @@ def main():
             print("Error: refusing to delete the only sheet left in the file -- a workbook can't have zero sheets. Delete the file instead if that's really the goal.")
             sys.exit(1)
         wb.remove(wb[SHEET_NAME])
-        _tmp_save_path = r'${filePath}' + f'.tmp{os.getpid()}'
+        _tmp_save_path = ${pyStr(filePath)} + f'.tmp{os.getpid()}'
         wb.save(_tmp_save_path)
         for _save_attempt in range(1, 10):
             try:
-                os.replace(_tmp_save_path, r'${filePath}')
+                os.replace(_tmp_save_path, ${pyStr(filePath)})
                 break
             except PermissionError:
                 if _save_attempt >= 9:
@@ -3090,7 +3104,7 @@ if __name__ == '__main__':
 `;
   await fs.writeFile(scriptPath, pyScript, 'utf8');
   try {
-    await execAsync(`python "${scriptPath}"`);
+    await runPython(scriptPath);
     await fs.unlink(scriptPath).catch(() => {});
     await recordFileCheckpoint(filePath, `Suppression de la feuille "${sheetName}" de ${path.basename(filePath)}`, existed, backupPath);
     return `Sheet "${sheetName}" removed from "${filePath}" -- other sheets untouched. ${undoCheckpointNote(existed, backupPath)}`;
@@ -3109,7 +3123,7 @@ async function renameExcelSheet(filePath: string, sheetName: string, newName: st
 
   const sheetNameLiteral = toPythonJsonLiteral(sheetName);
   const newNameLiteral = toPythonJsonLiteral(newName);
-  const scriptPath = path.join(path.dirname(filePath), 'rename_excel_sheet.py');
+  const scriptPath = path.join(path.dirname(filePath), scriptName('rename_excel_sheet'));
   const pyScript = `
 import sys
 import os
@@ -3154,7 +3168,7 @@ def rewrite_formula(formula, old_name, new_name):
 
 def main():
     try:
-        wb = openpyxl.load_workbook(r'${filePath}')
+        wb = openpyxl.load_workbook(${pyStr(filePath)})
         if SHEET_NAME not in wb.sheetnames:
             print(f"Error: no sheet named {SHEET_NAME!r} -- real sheets in this file: {wb.sheetnames}")
             sys.exit(1)
@@ -3179,11 +3193,11 @@ def main():
                             updated_count += 1
                             updated_sheets.add(ws.title)
 
-        _tmp_save_path = r'${filePath}' + f'.tmp{os.getpid()}'
+        _tmp_save_path = ${pyStr(filePath)} + f'.tmp{os.getpid()}'
         wb.save(_tmp_save_path)
         for _save_attempt in range(1, 10):
             try:
-                os.replace(_tmp_save_path, r'${filePath}')
+                os.replace(_tmp_save_path, ${pyStr(filePath)})
                 break
             except PermissionError:
                 if _save_attempt >= 9:
@@ -3205,7 +3219,7 @@ if __name__ == '__main__':
 `;
   await fs.writeFile(scriptPath, pyScript, 'utf8');
   try {
-    const { stdout } = await execAsync(`python "${scriptPath}"`);
+    const { stdout } = await runPython(scriptPath);
     await fs.unlink(scriptPath).catch(() => {});
     await recordFileCheckpoint(filePath, `Renommage de la feuille "${sheetName}" en "${newName}" dans ${path.basename(filePath)}`, existed, backupPath);
     const match = /^UPDATED_FORMULAS:(\d+):(\d+)$/m.exec(stdout);
@@ -3460,7 +3474,7 @@ export async function runOfficeAppTool(name: string, args: Record<string, unknow
       return `Error rendering PowerPoint slides: ${e instanceof Error ? e.message : String(e)}`;
     }
     const templatePath = pptTemplatePath(pptTheme);
-    const scriptPath = path.join(workspaceDir, 'create_ppt_from_images.py');
+    const scriptPath = path.join(workspaceDir, scriptName('create_ppt_from_images'));
     const pyScript = `
 import sys
 import os
@@ -3468,17 +3482,17 @@ from pptx import Presentation
 
 def main():
     try:
-        prs = Presentation(r'${templatePath}')
+        prs = Presentation(${pyStr(templatePath)})
         blank_layout = prs.slide_layouts[6]
-        image_paths = ${JSON.stringify(imagePaths)}
+        image_paths = ${pyValue(imagePaths)}
         for img_path in image_paths:
             slide = prs.slides.add_slide(blank_layout)
             slide.shapes.add_picture(img_path, 0, 0, prs.slide_width, prs.slide_height)
-        _tmp_save_path = r'${filePath}' + f'.tmp{os.getpid()}'
+        _tmp_save_path = ${pyStr(filePath)} + f'.tmp{os.getpid()}'
         prs.save(_tmp_save_path)
         for _save_attempt in range(1, 10):
             try:
-                os.replace(_tmp_save_path, r'${filePath}')
+                os.replace(_tmp_save_path, ${pyStr(filePath)})
                 break
             except PermissionError:
                 if _save_attempt >= 9:
@@ -3499,7 +3513,7 @@ if __name__ == '__main__':
 `;
     await fs.writeFile(scriptPath, pyScript, 'utf8');
     try {
-      await execAsync(`python "${scriptPath}"`, { cwd: workspaceDir });
+      await runPython(scriptPath, { cwd: workspaceDir });
       await fs.unlink(scriptPath).catch(() => {});
       await fs.rm(slideImagesDir, { recursive: true, force: true }).catch(() => {});
       await recordFileCheckpoint(
@@ -3535,14 +3549,14 @@ if __name__ == '__main__':
     // length (renderSlidesToImages' own default), i.e. numbering restarts
     // rather than the whole append failing over a cosmetic footer.
     let existingSlideCount = 0;
-    const countScriptPath = path.join(workspaceDir, 'count_ppt_slides.py');
+    const countScriptPath = path.join(workspaceDir, scriptName('count_ppt_slides'));
     try {
       await fs.writeFile(
         countScriptPath,
         `from pptx import Presentation\nprint(len(Presentation(r'${filePath}').slides))\n`,
         'utf8'
       );
-      const { stdout } = await execAsync(`python "${countScriptPath}"`, { cwd: workspaceDir });
+      const { stdout } = await runPython(countScriptPath, { cwd: workspaceDir });
       existingSlideCount = parseInt(stdout.trim(), 10) || 0;
     } catch {
       existingSlideCount = 0;
@@ -3572,7 +3586,7 @@ if __name__ == '__main__':
       await fs.rm(slideImagesDir, { recursive: true, force: true }).catch(() => {});
       return `Error rendering PowerPoint slides: ${e instanceof Error ? e.message : String(e)}`;
     }
-    const scriptPath = path.join(workspaceDir, 'append_ppt_from_images.py');
+    const scriptPath = path.join(workspaceDir, scriptName('append_ppt_from_images'));
     const pyScript = `
 import sys
 import os
@@ -3580,17 +3594,17 @@ from pptx import Presentation
 
 def main():
     try:
-        prs = Presentation(r'${filePath}')
+        prs = Presentation(${pyStr(filePath)})
         blank_layout = prs.slide_layouts[6]
-        image_paths = ${JSON.stringify(imagePaths)}
+        image_paths = ${pyValue(imagePaths)}
         for img_path in image_paths:
             slide = prs.slides.add_slide(blank_layout)
             slide.shapes.add_picture(img_path, 0, 0, prs.slide_width, prs.slide_height)
-        _tmp_save_path = r'${filePath}' + f'.tmp{os.getpid()}'
+        _tmp_save_path = ${pyStr(filePath)} + f'.tmp{os.getpid()}'
         prs.save(_tmp_save_path)
         for _save_attempt in range(1, 10):
             try:
-                os.replace(_tmp_save_path, r'${filePath}')
+                os.replace(_tmp_save_path, ${pyStr(filePath)})
                 break
             except PermissionError:
                 if _save_attempt >= 9:
@@ -3611,7 +3625,7 @@ if __name__ == '__main__':
 `;
     await fs.writeFile(scriptPath, pyScript, 'utf8');
     try {
-      await execAsync(`python "${scriptPath}"`, { cwd: workspaceDir });
+      await runPython(scriptPath, { cwd: workspaceDir });
       await fs.unlink(scriptPath).catch(() => {});
       await fs.rm(slideImagesDir, { recursive: true, force: true }).catch(() => {});
       await recordFileCheckpoint(filePath, `Ajout de ${rawSlides.length} diapositive(s) à ${path.basename(filePath)}`, existed, backupPath);
@@ -3651,10 +3665,10 @@ if __name__ == '__main__':
     // (both to validate slideNumber is actually in range before touching
     // anything, and because the page-number footer needs the real total).
     let existingSlideCount = 0;
-    const countScriptPath = path.join(workspaceDir, 'count_ppt_slides_edit.py');
+    const countScriptPath = path.join(workspaceDir, scriptName('count_ppt_slides_edit'));
     try {
       await fs.writeFile(countScriptPath, `from pptx import Presentation\nprint(len(Presentation(r'${filePath}').slides))\n`, 'utf8');
-      const { stdout } = await execAsync(`python "${countScriptPath}"`, { cwd: workspaceDir });
+      const { stdout } = await runPython(countScriptPath, { cwd: workspaceDir });
       existingSlideCount = parseInt(stdout.trim(), 10) || 0;
     } catch {
       existingSlideCount = 0;
@@ -3684,7 +3698,7 @@ if __name__ == '__main__':
       await fs.rm(slideImagesDir, { recursive: true, force: true }).catch(() => {});
       return `Error rendering PowerPoint slide: ${e instanceof Error ? e.message : String(e)}`;
     }
-    const scriptPath = path.join(workspaceDir, 'edit_ppt_slide.py');
+    const scriptPath = path.join(workspaceDir, scriptName('edit_ppt_slide'));
     const pyScript = `
 import sys
 import os
@@ -3692,7 +3706,7 @@ from pptx import Presentation
 
 def main():
     try:
-        prs = Presentation(r'${filePath}')
+        prs = Presentation(${pyStr(filePath)})
         idx = ${slideNumber - 1}
         if idx >= len(prs.slides):
             print(f"Error: slide {idx + 1} doesn't exist (file has {len(prs.slides)} slide(s))")
@@ -3705,12 +3719,12 @@ def main():
         for shape in list(slide.shapes):
             sp = shape._element
             sp.getparent().remove(sp)
-        slide.shapes.add_picture(r'${imagePaths[0]}', 0, 0, prs.slide_width, prs.slide_height)
-        _tmp_save_path = r'${filePath}' + f'.tmp{os.getpid()}'
+        slide.shapes.add_picture(${pyStr(imagePaths[0])}, 0, 0, prs.slide_width, prs.slide_height)
+        _tmp_save_path = ${pyStr(filePath)} + f'.tmp{os.getpid()}'
         prs.save(_tmp_save_path)
         for _save_attempt in range(1, 10):
             try:
-                os.replace(_tmp_save_path, r'${filePath}')
+                os.replace(_tmp_save_path, ${pyStr(filePath)})
                 break
             except PermissionError:
                 if _save_attempt >= 9:
@@ -3731,7 +3745,7 @@ if __name__ == '__main__':
 `;
     await fs.writeFile(scriptPath, pyScript, 'utf8');
     try {
-      await execAsync(`python "${scriptPath}"`, { cwd: workspaceDir });
+      await runPython(scriptPath, { cwd: workspaceDir });
       await fs.unlink(scriptPath).catch(() => {});
       await fs.rm(slideImagesDir, { recursive: true, force: true }).catch(() => {});
       await recordFileCheckpoint(filePath, `Modification de la diapositive ${slideNumber} de ${path.basename(filePath)}`, true, backupPath);
@@ -3751,7 +3765,7 @@ if __name__ == '__main__':
       return `Refused: "slideNumber" must be a real 1-based slide number, got ${JSON.stringify(args.slideNumber)}.`;
     }
     const { backupPath } = await checkpointExistingFile(filePath);
-    const scriptPath = path.join(workspaceDir, 'remove_ppt_slide.py');
+    const scriptPath = path.join(workspaceDir, scriptName('remove_ppt_slide'));
     const pyScript = `
 import sys
 import os
@@ -3759,7 +3773,7 @@ from pptx import Presentation
 
 def main():
     try:
-        prs = Presentation(r'${filePath}')
+        prs = Presentation(${pyStr(filePath)})
         idx = ${slideNumber - 1}
         total = len(prs.slides)
         if idx >= total:
@@ -3776,11 +3790,11 @@ def main():
         xml_slides = prs.slides._sldIdLst
         slides = list(xml_slides)
         xml_slides.remove(slides[idx])
-        _tmp_save_path = r'${filePath}' + f'.tmp{os.getpid()}'
+        _tmp_save_path = ${pyStr(filePath)} + f'.tmp{os.getpid()}'
         prs.save(_tmp_save_path)
         for _save_attempt in range(1, 10):
             try:
-                os.replace(_tmp_save_path, r'${filePath}')
+                os.replace(_tmp_save_path, ${pyStr(filePath)})
                 break
             except PermissionError:
                 if _save_attempt >= 9:
@@ -3801,7 +3815,7 @@ if __name__ == '__main__':
 `;
     await fs.writeFile(scriptPath, pyScript, 'utf8');
     try {
-      await execAsync(`python "${scriptPath}"`, { cwd: workspaceDir });
+      await runPython(scriptPath, { cwd: workspaceDir });
       await fs.unlink(scriptPath).catch(() => {});
       await recordFileCheckpoint(filePath, `Suppression de la diapositive ${slideNumber} de ${path.basename(filePath)}`, true, backupPath);
       // Same page-number-is-baked-into-a-static-image caveat as
@@ -3847,7 +3861,7 @@ from docx.shared import RGBColor
 
 def main():
     try:
-        doc = Document(r'${filePath}')
+        doc = Document(${pyStr(filePath)})
         if ${pIdx} >= len(doc.paragraphs):
             print("Paragraph index out of bounds")
             sys.exit(1)
@@ -3856,16 +3870,16 @@ def main():
         for run in p.runs:
             if ${bold} == True:
                 run.bold = True
-            if '${fontColor}':
-                run.font.color.rgb = RGBColor.from_string('${fontColor}')
+            if ${pyStr(fontColor)}:
+                run.font.color.rgb = RGBColor.from_string(${pyStr(fontColor)})
 
         # Same atomic-save fix as writeExcel's own wb.save (temp file +
         # os.replace, 2026-08-19) -- see its doc comment.
-        _tmp_save_path = r'${filePath}' + f'.tmp{os.getpid()}'
+        _tmp_save_path = ${pyStr(filePath)} + f'.tmp{os.getpid()}'
         doc.save(_tmp_save_path)
         for _save_attempt in range(1, 10):
             try:
-                os.replace(_tmp_save_path, r'${filePath}')
+                os.replace(_tmp_save_path, ${pyStr(filePath)})
                 break
             except PermissionError:
                 if _save_attempt >= 9:
@@ -3884,12 +3898,12 @@ def main():
 if __name__ == '__main__':
     main()
 `;
-    const scriptPath = `${workspaceDir}\\format_word.py`;
+    const scriptPath = path.join(workspaceDir, scriptName('format_word'));
     await fs.writeFile(scriptPath, pyScript, 'utf8');
     const { existed, backupPath } = await checkpointExistingFile(filePath);
     if (!existed) return 'Cannot format a non-existent Word file.';
     try {
-      const { stdout: result } = await execAsync(`python "${scriptPath}"`, { cwd: workspaceDir });
+      const { stdout: result } = await runPython(scriptPath, { cwd: workspaceDir });
       await fs.unlink(scriptPath).catch(() => {});
       return `Word document formatted.\nOutput: ${result}\n${backupPath ? 'Checkpoint saved.' : ''}`;
     } catch (e) {
@@ -3918,12 +3932,12 @@ def main():
         can = canvas.Canvas(packet, pagesize=letter)
         can.setFillColorRGB(1, 0, 0)
         can.setFont("Helvetica-Bold", 40)
-        can.drawString(${x}, ${y}, r'''${text}''')
+        can.drawString(${x}, ${y}, ${pyStr(text)})
         can.save()
         packet.seek(0)
         new_pdf = PdfReader(packet)
         
-        reader = PdfReader(r'${filePath}')
+        reader = PdfReader(${pyStr(filePath)})
         writer = PdfWriter()
         
         page_idx = int(${pageIdx})
@@ -3932,7 +3946,7 @@ def main():
                 page.merge_page(new_pdf.pages[0])
             writer.add_page(page)
             
-        with open(r'${filePath}', "wb") as f:
+        with open(${pyStr(filePath)}, "wb") as f:
             writer.write(f)
             
         print("Success")
@@ -3943,12 +3957,12 @@ def main():
 if __name__ == '__main__':
     main()
 `;
-    const scriptPath = `${workspaceDir}\\overlay_pdf.py`;
+    const scriptPath = path.join(workspaceDir, scriptName('overlay_pdf'));
     await fs.writeFile(scriptPath, pyScript, 'utf8');
     const { existed, backupPath } = await checkpointExistingFile(filePath);
     if (!existed) return 'Cannot overlay a non-existent PDF file.';
     try {
-      const { stdout: result } = await execAsync(`python "${scriptPath}"`, { cwd: workspaceDir });
+      const { stdout: result } = await runPython(scriptPath, { cwd: workspaceDir });
       await fs.unlink(scriptPath).catch(() => {});
       return `PDF overlay applied.\nOutput: ${result}\n${backupPath ? 'Checkpoint saved.' : ''}`;
     } catch (e) {

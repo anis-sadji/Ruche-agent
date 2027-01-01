@@ -156,6 +156,17 @@ export function latestPendingAction(events: ProjetYEvent[]): ProjetYEvent | null
 	return null;
 }
 
+// Everything the action would do, for the approval card: the one-line summary
+// alone would hide the text of a message about to be sent.
+export function actionDetails(e: ProjetYEvent): { name: string; value: string }[] {
+	const action = (e.action ?? {}) as Record<string, unknown>;
+	const summary = actionSummary(e);
+	return Object.entries(action)
+		.filter(([name, value]) => name !== 'kind' && value !== undefined && value !== null && value !== '')
+		.map(([name, value]) => ({ name, value: typeof value === 'string' ? value : JSON.stringify(value) }))
+		.filter(({ value }) => value !== summary);
+}
+
 export type PendingQuestionOption = { label: string; description?: string };
 export type PendingQuestion = { question: string; options: PendingQuestionOption[]; multiSelect: boolean };
 

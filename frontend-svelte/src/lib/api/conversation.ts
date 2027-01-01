@@ -82,8 +82,16 @@ export function switchConversationOrchestration(
 
 // Accepts or rejects the action currently paused in "modification" mode
 // (see conversation-events.ts's latestPendingAction).
-export function respondToConfirmation(conversationId: string, accept: boolean): Promise<{ success: boolean }> {
-	return api.post<{ success: boolean }>(`/api/conversations/${conversationId}/respond-confirmation`, { accept });
+export function respondToConfirmation(
+	conversationId: string,
+	accept: boolean,
+	options: { actionId?: string; always?: boolean } = {}
+): Promise<{ success: boolean }> {
+	return api.post<{ success: boolean }>(`/api/conversations/${conversationId}/respond-confirmation`, {
+		accept,
+		action_id: options.actionId,
+		always: options.always
+	});
 }
 
 // Answers a pending ask_clarifying_question call (see

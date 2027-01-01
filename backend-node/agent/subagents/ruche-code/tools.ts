@@ -2,12 +2,10 @@ import fs from 'fs/promises';
 import * as fsSync from 'fs';
 import path from 'path';
 import { execFile } from 'child_process';
+import { shellInvocation } from '../../platform';
+import { DEFAULT_SANDBOX_IMAGE, isIsolationOn, runInContainer, runIsolatedCommand } from '../../sandbox';
 import { getSecretsEnv } from '../../../secrets/service';
 import { buildCommandEnv, withheldSecretsHint } from '../../../secrets/command-env';
-
-const UTF8_PREAMBLE =
-  '[Console]::OutputEncoding = [System.Text.Encoding]::UTF8; ' +
-  '$OutputEncoding = [System.Text.Encoding]::UTF8; ';
 
 const DEFAULT_TIMEOUT_MS = 120_000;
 const MAX_TIMEOUT_MS = 600_000;
@@ -182,7 +180,7 @@ async function toolGrep(args: Record<string, unknown>, workspaceDir: string): Pr
   return filesWithMatches.length === 0 ? `No matches for "${rawPattern}".` : filesWithMatches.join('\n');
 }
 
-async function toolRunCommand(args: Record<string, unknown>, workspaceDir: string): Promise<string> {
+async function toolRunCommand(args: Record<string, unknown>, workspaceDir: string, abortSignal?: AbortSignal): Promise<string> {
   const command = typeof args.command === 'string' ? args.command : '';
   if (!command.trim()) return 'Refused: command is empty.';
   if (GUI_POPUP_PATTERN.test(command)) {
@@ -193,10 +191,18 @@ async function toolRunCommand(args: Record<string, unknown>, workspaceDir: strin
   const timeoutMs = Math.min(Math.max(requestedTimeout, 1000), MAX_TIMEOUT_MS);
   const { env, withheld } = buildCommandEnv(command, args.secrets, getSecretsEnv());
 
+  if (isIsolationOn()) {
+    return runIsolatedCommand({
+      command, projectDir: cwd, network: args.allow_network === true, timeoutMs, env, signal: abortSignal,
+      secretNames: Object.keys(getSecretsEnv()).filter((name) => !withheld.includes(name))
+    });
+  }
+  const shell = shellInvocation(command);
+
   return new Promise<string>((resolve) => {
     execFile(
-      'powershell.exe',
-      ['-NoProfile', '-NonInteractive', '-Command', UTF8_PREAMBLE + command],
+      shell.file,
+      shell.args,
       {
         cwd,
         timeout: timeoutMs,
@@ -217,8 +223,6 @@ async function toolRunCommand(args: Record<string, unknown>, workspaceDir: strin
   });
 }
 
-const DEFAULT_SANDBOX_IMAGE = 'node:20';
-
 // Real gap this closes: code_run_command runs directly on the user's real
 // machine -- a real, already-materialized incident this session involved
 // the (separate) main agent's own execute_command force-killing Office
@@ -232,7 +236,7 @@ const DEFAULT_SANDBOX_IMAGE = 'node:20';
 // files on disk cannot be touched, not even by an accident inside the
 // sandbox; anything the command needs to persist has to be reported back
 // in its own output, not written back to the real project automatically.
-async function toolSandboxRunCommand(args: Record<string, unknown>, workspaceDir: string): Promise<string> {
+async function toolSandboxRunCommand(args: Record<string, unknown>, workspaceDir: string, abortSignal?: AbortSignal): Promise<string> {
   const command = typeof args.command === 'string' ? args.command : '';
   if (!command.trim()) return 'Refused: command is empty.';
   const cwd = typeof args.project_path === 'string' && args.project_path.trim() ? args.project_path.trim() : workspaceDir;
@@ -244,29 +248,22 @@ async function toolSandboxRunCommand(args: Record<string, unknown>, workspaceDir
     return `Error: project_path does not exist -- ${cwd}`;
   }
 
-  const dockerArgs = ['run', '--rm', '-v', `${cwd}:/workspace:ro`, '-w', '/workspace', image, 'sh', '-c', command];
-  return new Promise<string>((resolve) => {
-    execFile('docker', dockerArgs, { timeout: timeoutMs, maxBuffer: 20 * 1024 * 1024 }, (error, stdout, stderr) => {
-      const out = [stdout?.trim(), stderr?.trim()].filter(Boolean).join('\n');
-      const err = error as (Error & { code?: number | string; killed?: boolean }) | null;
-      if (err && (err as { code?: string }).code === 'ENOENT') {
-        resolve(
-          'Error: Docker is not installed or not running -- sandboxed execution requires Docker Desktop. Fall back to ' +
-          'code_run_command if the command is safe to run directly, or ask the person to start Docker.'
-        );
-        return;
-      }
-      if (err?.killed) {
-        resolve(`[exit code: timeout] Sandboxed command timed out after ${Math.round(timeoutMs / 1000)}s and was terminated (the container was still auto-removed).\n${out}`);
-        return;
-      }
-      const exitCode = typeof err?.code === 'number' ? err.code : err ? 1 : 0;
-      resolve(`[exit code: ${exitCode}] (ran inside a disposable, read-only-mounted "${image}" container -- the real project files were never at risk)\n${out || '(no output)'}`);
-    });
+  const result = await runInContainer({
+    command, projectDir: cwd, image, network: args.allow_network === true, writable: false, timeoutMs, signal: abortSignal
   });
+  if (!result.ran) {
+    return (
+      `Error: the sandbox could not run this: ${result.problem}. Fall back to code_run_command if the command is safe ` +
+      'to run directly, or ask the person to start Docker.'
+    );
+  }
+  if (result.timedOut) {
+    return `[exit code: timeout] Sandboxed command timed out after ${Math.round(timeoutMs / 1000)}s and was terminated (the container was still auto-removed).\n${result.out}`;
+  }
+  return `[exit code: ${result.code}] (ran inside a disposable, read-only-mounted "${image}" container -- the real project files were never at risk)\n${result.out || '(no output)'}`;
 }
 
-export async function runRucheCodeAppTool(name: string, args: Record<string, unknown>, workspaceDir: string): Promise<string> {
+export async function runRucheCodeAppTool(name: string, args: Record<string, unknown>, workspaceDir: string, abortSignal?: AbortSignal): Promise<string> {
   try {
     switch (name) {
       case 'code_read_file':
@@ -280,9 +277,9 @@ export async function runRucheCodeAppTool(name: string, args: Record<string, unk
       case 'code_grep':
         return await toolGrep(args, workspaceDir);
       case 'code_run_command':
-        return await toolRunCommand(args, workspaceDir);
+        return await toolRunCommand(args, workspaceDir, abortSignal);
       case 'sandbox_run_command':
-        return await toolSandboxRunCommand(args, workspaceDir);
+        return await toolSandboxRunCommand(args, workspaceDir, abortSignal);
       default:
         return `Refused: unknown code tool "${name}".`;
     }

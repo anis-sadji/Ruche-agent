@@ -43,7 +43,6 @@
   "SETTINGS$LANGUAGE": "Idioma",
   "ANALYTICS$SEND_ANONYMOUS_DATA": "Envia dades d'ús anònimes",
   "SETTINGS$SAVING": "Desant...",
-  "SETTINGS$SAVE_CHANGES": "Desa els canvis",
   "SETTINGS$NAV_APPLICATION": "Aplicació",
   "SETTINGS$NAV_SECRETS": "Secrets",
   "SETTINGS$NAV_LLM": "LLM",
@@ -236,7 +235,7 @@
   "BUTTON$ACCEPT": "Accepta",
   "BUTTON$REJECT": "Rebutja",
   "CONVERSATION$MODE_AUTO": "Auto",
-  "CONVERSATION$MODE_AUTO_HINT": "L'agent actua pel seu compte, sense necessitat de confirmació.",
+  "CONVERSATION$MODE_AUTO_HINT": "L'agent actua pel seu compte i només demana el teu acord abans de les accions sensibles.",
   "CONVERSATION$MODE_PLAN": "Pla",
   "CONVERSATION$MODE_PLAN_HINT": "L'agent només descriu el que faria -- no pot executar cap acció.",
   "CONVERSATION$MODE_MODIFICATION": "Modificació",
@@ -284,5 +283,14 @@
   "AUTH_WINDOW$SUCCESS_TITLE": "{provider}: Autenticació correcta ✅",
   "AUTH_WINDOW$SUCCESS_CLOSING": "Aquesta finestra es tancarà automàticament...",
   "AUTH_WINDOW$ERROR_TITLE": "Error de {provider} ❌",
-  "AUTH_WINDOW$ERROR_CLOSE_MANUALLY": "Podeu tancar aquesta pestanya."
+  "AUTH_WINDOW$ERROR_CLOSE_MANUALLY": "Podeu tancar aquesta pestanya.",
+  "BUTTON$ALWAYS_ALLOW": "Permet sempre",
+  "SETTINGS$CONFIRM_SENSITIVE": "Pregunta abans d'accions sensibles",
+  "SETTINGS$CONFIRM_SENSITIVE_TOOLTIP": "Espera la vostra aprovació abans d'executar una ordre poc habitual, enviar un missatge o suprimir alguna cosa. Les ordres habituals dins del projecte s'executen sense preguntar.",
+  "SETTINGS$ALWAYS_ALLOWED": "Accions sempre permeses",
+  "SETTINGS$ALWAYS_ALLOWED_REMOVE": "Torna a preguntar",
+  "ERROR$FILE_CAN_RUN": "Aquest fitxer pot executar un programa o és a la xarxa. Obriu-lo des de la seva carpeta si hi confieu.",
+  "SETTINGS$ISOLATE_COMMANDS": "Aïllar les ordres a Docker",
+  "SETTINGS$ISOLATE_COMMANDS_TOOLTIP": "Les ordres dels agents s'executen en un contenidor que només veu la carpeta del projecte, sense Internet. Requereix Docker Desktop.",
+  "SETTINGS$ISOLATE_COMMANDS_NO_DOCKER": "Docker no està en marxa: les ordres es rebutjaran fins que l'engegueu."
 }

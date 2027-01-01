@@ -43,7 +43,6 @@
   "SETTINGS$LANGUAGE": "Dil",
   "ANALYTICS$SEND_ANONYMOUS_DATA": "Anonim kullanım verilerini gönder",
   "SETTINGS$SAVING": "Kayıt yapılıyor...",
-  "SETTINGS$SAVE_CHANGES": "Değişiklikleri Kaydet",
   "SETTINGS$NAV_APPLICATION": "Uygulama",
   "SETTINGS$NAV_SECRETS": "Gizli Bilgiler",
   "SETTINGS$NAV_LLM": "LLM",
@@ -236,7 +235,7 @@
   "BUTTON$ACCEPT": "Kabul et",
   "BUTTON$REJECT": "Reddet",
   "CONVERSATION$MODE_AUTO": "Otomatik",
-  "CONVERSATION$MODE_AUTO_HINT": "Ajan onay gerekmeden kendi başına hareket eder.",
+  "CONVERSATION$MODE_AUTO_HINT": "Ajan kendi başına hareket eder, yalnızca hassas işlemlerden önce onay ister.",
   "CONVERSATION$MODE_PLAN": "Plan",
   "CONVERSATION$MODE_PLAN_HINT": "Ajan yalnızca ne yapacağını açıklar -- herhangi bir işlem gerçekleştiremez.",
   "CONVERSATION$MODE_MODIFICATION": "Değişiklik",
@@ -284,5 +283,14 @@
   "AUTH_WINDOW$SUCCESS_TITLE": "{provider}: Kimlik doğrulama başarılı ✅",
   "AUTH_WINDOW$SUCCESS_CLOSING": "Bu pencere otomatik olarak kapanacak...",
   "AUTH_WINDOW$ERROR_TITLE": "{provider} hatası ❌",
-  "AUTH_WINDOW$ERROR_CLOSE_MANUALLY": "Bu sekmeyi kapatabilirsiniz."
+  "AUTH_WINDOW$ERROR_CLOSE_MANUALLY": "Bu sekmeyi kapatabilirsiniz.",
+  "BUTTON$ALWAYS_ALLOW": "Her zaman izin ver",
+  "SETTINGS$CONFIRM_SENSITIVE": "Hassas işlemlerden önce sor",
+  "SETTINGS$CONFIRM_SENSITIVE_TOOLTIP": "Alışılmadık bir komut çalıştırmadan, mesaj göndermeden veya bir şey silmeden önce onayınızı bekler. Proje içindeki günlük komutlar sorulmadan çalışır.",
+  "SETTINGS$ALWAYS_ALLOWED": "Her zaman izin verilen işlemler",
+  "SETTINGS$ALWAYS_ALLOWED_REMOVE": "Tekrar sor",
+  "ERROR$FILE_CAN_RUN": "Bu dosya bir program çalıştırabilir veya ağda bulunuyor. Güveniyorsanız klasöründen açın.",
+  "SETTINGS$ISOLATE_COMMANDS": "Komutları Docker'da yalıt",
+  "SETTINGS$ISOLATE_COMMANDS_TOOLTIP": "Ajanların komutları yalnızca proje klasörünü gören bir kapsayıcıda, internet olmadan çalışır. Docker Desktop gerektirir.",
+  "SETTINGS$ISOLATE_COMMANDS_NO_DOCKER": "Docker çalışmıyor: siz başlatana kadar komutlar reddedilecek."
 }

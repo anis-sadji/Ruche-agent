@@ -43,7 +43,6 @@
   "SETTINGS$LANGUAGE": "語言",
   "ANALYTICS$SEND_ANONYMOUS_DATA": "發送匿名使用數據",
   "SETTINGS$SAVING": "儲存中...",
-  "SETTINGS$SAVE_CHANGES": "儲存變更",
   "SETTINGS$NAV_APPLICATION": "應用程式",
   "SETTINGS$NAV_SECRETS": "機密",
   "SETTINGS$NAV_LLM": "LLM",
@@ -236,7 +235,7 @@
   "BUTTON$ACCEPT": "接受",
   "BUTTON$REJECT": "拒絕",
   "CONVERSATION$MODE_AUTO": "自動",
-  "CONVERSATION$MODE_AUTO_HINT": "代理會自主行動，不需要確認。",
+  "CONVERSATION$MODE_AUTO_HINT": "代理會自主行動，僅在執行敏感操作前徵求您的同意。",
   "CONVERSATION$MODE_PLAN": "計劃",
   "CONVERSATION$MODE_PLAN_HINT": "代理只會描述將執行的動作，不會實際執行任何動作。",
   "CONVERSATION$MODE_MODIFICATION": "修改",
@@ -284,5 +283,14 @@
   "AUTH_WINDOW$SUCCESS_TITLE": "{provider}：驗證成功 ✅",
   "AUTH_WINDOW$SUCCESS_CLOSING": "此視窗將自動關閉...",
   "AUTH_WINDOW$ERROR_TITLE": "{provider} 錯誤 ❌",
-  "AUTH_WINDOW$ERROR_CLOSE_MANUALLY": "您可以關閉此分頁。"
+  "AUTH_WINDOW$ERROR_CLOSE_MANUALLY": "您可以關閉此分頁。",
+  "BUTTON$ALWAYS_ALLOW": "一律允許",
+  "SETTINGS$CONFIRM_SENSITIVE": "敏感操作前詢問",
+  "SETTINGS$CONFIRM_SENSITIVE_TOOLTIP": "在執行不常見的指令、傳送訊息或刪除內容之前等待您的核准。專案內的日常指令無需詢問即可執行。",
+  "SETTINGS$ALWAYS_ALLOWED": "一律允許的操作",
+  "SETTINGS$ALWAYS_ALLOWED_REMOVE": "重新詢問",
+  "ERROR$FILE_CAN_RUN": "此檔案可能會執行程式或位於網路上。如果您信任它，請從其資料夾開啟。",
+  "SETTINGS$ISOLATE_COMMANDS": "在 Docker 中隔離命令",
+  "SETTINGS$ISOLATE_COMMANDS_TOOLTIP": "代理的命令在只能看到專案資料夾的容器中執行，且無法存取網際網路。需要 Docker Desktop。",
+  "SETTINGS$ISOLATE_COMMANDS_NO_DOCKER": "Docker 未執行：在您啟動它之前，命令將被拒絕。"
 }

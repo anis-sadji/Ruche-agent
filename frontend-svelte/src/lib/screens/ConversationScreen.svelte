@@ -31,6 +31,7 @@
 		groupRenderItems,
 		latestPendingAction,
 		actionThought,
+		actionDetails,
 		actionSummary,
 		iconForAction,
 		isActionEvent,
@@ -371,11 +372,11 @@
 	}
 
 	let respondingConfirmation = $state(false);
-	async function handleConfirmation(accept: boolean) {
+	async function handleConfirmation(accept: boolean, actionId: string, always = false) {
 		if (!conversation || respondingConfirmation) return;
 		respondingConfirmation = true;
 		try {
-			await respondToConfirmation(conversation.id, accept);
+			await respondToConfirmation(conversation.id, accept, { actionId, always });
 		} catch {
 			displayErrorToast($_('ERROR$GENERIC'));
 		} finally {
@@ -834,19 +835,43 @@
 									<span class="mt-0.5 shrink-0"><Icon name={iconForAction(pending)} size={14} /></span>
 									<span class="min-w-0 break-words">{actionSummary(pending)}</span>
 								</div>
-								<div class="flex gap-2">
+								{#if actionDetails(pending).length > 0}
+									<dl
+										class="max-h-48 overflow-auto rounded-lg border p-2 text-xs"
+										style="border-color: var(--color-border);"
+									>
+										{#each actionDetails(pending) as detail (detail.name)}
+											<div class="break-words whitespace-pre-wrap">
+												<dt class="inline font-medium">{detail.name} :</dt>
+												<dd class="inline" style="color: var(--color-muted-foreground);">{detail.value}</dd>
+											</div>
+										{/each}
+									</dl>
+								{/if}
+								<div class="flex flex-wrap gap-2">
 									<button
 										type="button"
 										disabled={respondingConfirmation}
-										onclick={() => handleConfirmation(true)}
+										onclick={() => handleConfirmation(true, pending.id)}
 										class="interactive-primary rounded-lg px-3 py-1.5 text-xs font-medium disabled:opacity-50"
 									>
 										{$_('BUTTON$ACCEPT')}
 									</button>
+									{#if pending.can_always_allow}
+										<button
+											type="button"
+											disabled={respondingConfirmation}
+											onclick={() => handleConfirmation(true, pending.id, true)}
+											class="interactive-surface rounded-lg border px-3 py-1.5 text-xs font-medium disabled:opacity-50"
+											style="border-color: var(--color-border); color: var(--color-foreground);"
+										>
+											{$_('BUTTON$ALWAYS_ALLOW')}
+										</button>
+									{/if}
 									<button
 										type="button"
 										disabled={respondingConfirmation}
-										onclick={() => handleConfirmation(false)}
+										onclick={() => handleConfirmation(false, pending.id)}
 										class="interactive-surface rounded-lg border px-3 py-1.5 text-xs font-medium disabled:opacity-50"
 										style="border-color: var(--color-border); color: var(--color-foreground);"
 									>
