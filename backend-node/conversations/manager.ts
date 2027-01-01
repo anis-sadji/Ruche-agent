@@ -1,7 +1,7 @@
 import { randomUUID } from 'crypto';
 import { alwaysAllowTool, type ApprovalRequest } from '../agent/approvals';
 import { foldersNamedIn } from '../agent/everyday-commands';
-import { createConversationTaintState } from '../agent/prompt-injection';
+import { createConversationTaintState } from '../agent/outside-influence';
 import path from 'path';
 import fs from 'fs';
 import { WebSocket } from 'ws';
@@ -463,6 +463,11 @@ class ConversationManager {
         projectDirs: foldersNamedIn(history.filter((m) => m.role === 'user').map((m) => m.content)),
         history: condensedHistory,
         taintState: createConversationTaintState(events),
+        personMessages: history.flatMap((message, i) =>
+          message.role === 'user'
+            ? [{ text: message.content, after: history[i - 1]?.role === 'assistant' ? history[i - 1].content : undefined }]
+            : []
+        ),
         // The per-conversation mode is the main source of truth (see
         // ConversationMode's doc comment) -- but the global "Demander
         // confirmation avant les actions sensibles" Settings toggle used to

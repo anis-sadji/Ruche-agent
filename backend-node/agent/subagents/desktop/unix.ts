@@ -12,6 +12,10 @@ import { isMac, pythonCommand, screenshotOnUnix } from '../../platform';
 // with the same fields as its Windows counterpart in tools.ts.
 const execFileAsync = util.promisify(execFile);
 
+// A command typed in a terminal would never be checked.
+export const TERMINAL_REFUSAL =
+  'this window is a terminal. Run commands with the command tool instead, where they can be checked';
+
 export type DesktopResult = { ok: true; data: unknown } | { ok: false; error: string };
 
 // What both systems share. A backend defines: windows() -> [(title, pid,
@@ -84,6 +88,17 @@ def parse_keys(text):
         i += 1
     return out
 
+TERMINALS = {
+    'cmd.exe', 'powershell.exe', 'pwsh.exe', 'windowsterminal.exe', 'conhost.exe', 'openconsole.exe', 'wsl.exe', 'bash.exe', 'mintty.exe', 'regedit.exe',
+    'terminal', 'iterm2', 'warp', 'script editor', 'gnome-terminal-server', 'gnome-terminal-', 'kgx', 'ptyxis', 'ptyxis-agent', 'konsole', 'yakuake', 'xterm', 'uxterm', 'rxvt', 'urxvt',
+    'xfce4-terminal', 'lxterminal', 'mate-terminal', 'qterminal', 'kitty', 'alacritty', 'tilix', 'terminator', 'foot', 'wezterm-gui', 'ghostty', 'krunner'
+}
+
+def refuse_terminal(pid):
+    name = subprocess.run(["ps", "-o", "comm=", "-p", str(pid)], capture_output=True, text=True).stdout.strip()
+    if name.split("/")[-1].lower() in TERMINALS:
+        raise RuntimeError(TERMINAL_REFUSAL)
+
 def parents():
     found, pid = set(), os.getpid()
     while pid > 1 and pid not in found:
@@ -113,6 +128,8 @@ def run(op, a):
             titles = new() or titles
         return {"success": True, "new_titles": titles, "reactivated_title": None if titles else front_title()}
     title, pid, window = find_window(a["title"])
+    if op in ("click", "type", "keys"):
+        refuse_terminal(pid)
     if op == "read":
         return {"success": True, "title": title, "controls": [
             {"type": role(c), "text": label(c)[:80], "auto_id": ident(c)} for c in controls(window)]}
@@ -542,7 +559,7 @@ async function pythonFor(): Promise<string> {
 
 export async function runOnUnix(op: string, args: Record<string, unknown>): Promise<DesktopResult> {
   const script =
-    `import json\nOP = ${pyStr(op)}\nARGS = json.loads(${pyStr(JSON.stringify(args))})\n` + (isMac ? PY_MAC : PY_LINUX) + PY_SHARED;
+    `import json\nTERMINAL_REFUSAL = ${pyStr(TERMINAL_REFUSAL)}\nOP = ${pyStr(op)}\nARGS = json.loads(${pyStr(JSON.stringify(args))})\n` + (isMac ? PY_MAC : PY_LINUX) + PY_SHARED;
   const file = path.join(os.tmpdir(), `_desktop_${op}_${Date.now()}_${Math.random().toString(36).slice(2)}.py`);
   await fs.writeFile(file, script, { encoding: 'utf8', mode: 0o600 });
   try {

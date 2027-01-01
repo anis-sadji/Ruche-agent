@@ -30,6 +30,7 @@
 		buildRenderItems,
 		groupRenderItems,
 		latestPendingAction,
+		reviewOfAction,
 		actionThought,
 		actionDetails,
 		actionSummary,
@@ -813,6 +814,7 @@
 					</div>
 				{:else if status === 'waiting_for_confirmation'}
 					{@const pending = latestPendingAction(socket?.events ?? historyEvents)}
+					{@const review = pending ? reviewOfAction(socket?.events ?? historyEvents, pending.id) : null}
 					{#if pending}
 						<div class="flex gap-2.5">
 							<div
@@ -828,6 +830,11 @@
 								<p class="text-xs font-medium" style="">
 									{$_('CONVERSATION$PENDING_ACTION_TITLE')}
 								</p>
+								{#if review}
+									<p class="text-sm" style="color: var(--color-muted-foreground);">
+										{$_('REVIEW$ASKS_YOU')}{review.reason ? ` : ${review.reason}` : ''}
+									</p>
+								{/if}
 								{#if actionThought(pending)}
 									<p class="text-sm italic" style="color: var(--color-muted-foreground);">{actionThought(pending)}</p>
 								{/if}

@@ -305,6 +305,14 @@
 						</span>
 					{/if}
 				</button>
+				{#if item.review?.allowed}
+					<p class="flex items-start gap-1.5 px-3 pb-2" style="color: var(--color-muted-foreground);">
+						<span class="mt-0.5 shrink-0"><Icon name="check" size={12} /></span>
+						<span class="min-w-0 break-words"
+							>{$_('REVIEW$ALLOWED')}{item.review.reason ? ` : ${item.review.reason}` : ''}</span
+						>
+					</p>
+				{/if}
 				{#if imgUrl && expanded && !nested}
 					<div class="relative border-t p-2" style="border-color: var(--color-border);">
 						<button type="button" onclick={() => openLightbox(imgUrl)} class="block w-full">
