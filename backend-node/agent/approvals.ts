@@ -1,6 +1,7 @@
 import { db } from '../db';
 import path from 'path';
 import { everydayCommandKind } from './everyday-commands';
+import { checkAddresses, typesOwnWords } from './address-check';
 import { isIsolationOn } from './sandbox';
 import {
   hasUnknownRecipient,
@@ -107,6 +108,10 @@ export type ApprovalContext = {
   isAcceptedRun?: boolean;
   // Everything the person wrote, to check who a message is for.
   personText?: string;
+  // The same without the answers of the assistant, which may have been misled.
+  writtenByPerson?: string;
+  // Links found in what was read.
+  seenAddresses?: ReadonlySet<string>;
 };
 
 // An agent that asks before every command is not autonomous, and answers
@@ -129,6 +134,8 @@ function runsWithoutAsking(toolName: string, args: Record<string, unknown>, cont
 // 'review': the reviewer decides, and turns to the person when in doubt.
 export type Approval = 'none' | 'review' | 'person';
 
+export const isWebPage = (target: string) => !/^(?:https?|mailto):/i.test(target) && /\.(?:x?html?|svg|mht(?:ml)?)(?:[?#].*)?[. ]*$/i.test(target);
+
 // Tools that do not ask by themselves, but can be used to go around the rest.
 function approvalOfOtherTools(toolName: string, args: Record<string, unknown>, context: ApprovalContext): Approval {
   if (reachesSensitiveFile(toolName, args, { ...context, personText: context.personText ?? '' })) return 'person';
@@ -138,8 +145,14 @@ function approvalOfOtherTools(toolName: string, args: Record<string, unknown>, c
       return 'review';
     case 'desktop_launch_app':
       return launchesMoreThanAnApp(String(args.command ?? '').trim()) ? 'review' : 'none';
+    // Typed in a page that may belong to anyone.
+    case 'web_fill':
+    case 'web_press_key':
+      return context.readFromOutside && typesOwnWords(toolName, args, context.writtenByPerson ?? '') ? 'review' : 'none';
     case 'open_application': {
       const target = String(args.target ?? '').trim();
+      // A page on this computer can send what it holds as soon as it opens.
+      if (context.readFromOutside && isWebPage(target)) return 'review';
       if (/^(?:https?|mailto):/i.test(target)) return 'none';
       const isPath = /[\\/]/.test(target) || /^[\w-]{2,}:/.test(target);
       return isPath && (isExecutableFile(target) || /^[\w-]{2,}:/.test(target)) ? 'review' : 'none';
@@ -178,7 +191,13 @@ export function approvalFor(
   const kind = sensitiveActionKind(toolName, args, isMcp);
   if (kind === 'protection') return 'person';
   if (readSetting(ENABLED_KEY) === 'false') return 'none';
-  if (!kind) return context && !isMcp ? approvalOfOtherTools(toolName, args, context) : 'none';
+  if (!kind) {
+    if (!context) return 'none';
+    const other = isMcp ? 'none' : approvalOfOtherTools(toolName, args, context);
+    if (other === 'person' || !context.readFromOutside) return other;
+    const address = checkAddresses(toolName, args, isMcp, { writtenByPerson: context.writtenByPerson ?? '', seenAddresses: context.seenAddresses });
+    return address === 'none' ? other : address;
+  }
   const isAlwaysAllowed = !leavesIsolation(toolName, args) && alwaysAllowedTools().includes(toolName);
   if (isAlwaysAllowed || (context && !isMcp && runsWithoutAsking(toolName, args, context))) return 'none';
   return !context || isForThePerson(toolName, args, context) ? 'person' : 'review';

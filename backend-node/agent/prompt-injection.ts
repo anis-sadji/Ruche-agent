@@ -11,6 +11,8 @@ export interface PromptInjectionTaintState {
   // See outside-influence.ts.
   newCode?: { path: string; text: string | null }[];
   acceptedRuns?: string[];
+  // See address-check.ts.
+  seenAddresses?: Set<string>;
 }
 
 export interface WrappedUntrustedResult {

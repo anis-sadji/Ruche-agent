@@ -1,6 +1,5 @@
 <script lang="ts">
-	import { marked } from 'marked';
-	import DOMPurify from 'dompurify';
+	import { markdownToSafeHtml } from '$lib/safe-html';
 	import { _ } from 'svelte-i18n';
 	import Icon from './Icon.svelte';
 	import { buildChartSvg, type ChartSpec } from '$lib/chart-svg';
@@ -22,8 +21,6 @@
 		streaming = false,
 		conversationId
 	}: { text: string; streaming?: boolean; conversationId?: string } = $props();
-
-	marked.setOptions({ breaks: true, gfm: true });
 
 	// Swapping the raw code block out for a placeholder *after* {@html html}
 	// already painted it (a DOM patch in the $effect further down) still let
@@ -76,7 +73,7 @@
 	const html = $derived(
 		typeof window === 'undefined'
 			? ''
-			: DOMPurify.sanitize(marked.parse(parsedChart.displayText, { async: false }) as string)
+			: markdownToSafeHtml(parsedChart.displayText)
 	);
 
 	// Diagrams/schemas for explaining or planning something (explicit

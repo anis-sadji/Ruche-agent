@@ -3,8 +3,7 @@
 // ("MessageEvent", "ActionEvent", "ObservationEvent", "AgentErrorEvent",
 // "ConversationStateUpdateEvent", ...). Using `kind` as the primary
 // discriminant instead of duck-typing on field presence.
-import { marked } from 'marked';
-import DOMPurify from 'dompurify';
+import { markdownToSafeHtml } from './safe-html';
 
 export type TextPart = { type: 'text'; text: string };
 
@@ -97,8 +96,7 @@ function stripMermaidFences(text: string): string {
 // which writes this alongside textForClipboardPlainText via ClipboardItem
 // so the paste target picks whichever it understands.
 export function textForClipboardHtml(text: string): string {
-	marked.setOptions({ breaks: true, gfm: true });
-	return DOMPurify.sanitize(marked.parse(stripMermaidFences(text), { async: false }) as string);
+	return markdownToSafeHtml(stripMermaidFences(text));
 }
 
 // Plain-text fallback for paste targets that don't accept HTML off the

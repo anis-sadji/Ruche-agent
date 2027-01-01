@@ -337,10 +337,10 @@
 								<button
 									type="button"
 									onclick={() =>
-										openLightbox(url, `/api/conversations/${conversationId}/download-image?url=${encodeURIComponent(url)}`)}
+										openLightbox(`/api/conversations/${conversationId}/download-image?url=${encodeURIComponent(url)}`)}
 									class="block"
 								>
-									<img src={url} alt="" loading="lazy" class="aspect-square h-full w-full object-cover" />
+									<img src={`/api/conversations/${conversationId}/download-image?url=${encodeURIComponent(url)}`} alt="" loading="lazy" class="aspect-square h-full w-full object-cover" />
 								</button>
 								<a
 									href={`/api/conversations/${conversationId}/download-image?url=${encodeURIComponent(url)}`}

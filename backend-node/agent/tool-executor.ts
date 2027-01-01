@@ -1,3 +1,4 @@
+import { acceptAddresses, recordSeenAddresses } from './address-check';
 import { randomUUID } from 'crypto';
 import { reviewAction } from './action-reviewer';
 import { approvalFor, canAlwaysAllow } from './approvals';
@@ -274,6 +275,8 @@ export class ToolExecutor {
             ? args.command
             : toolName === 'email_send'
               ? `${toolName} -> ${String(args.to ?? '')} : ${String(args.subject ?? '')}`
+            : toolName === 'web_fill'
+              ? `${toolName} : ${String(args.text ?? '')}`
             : toolName === 'db_query' && typeof args.sql === 'string'
               ? args.sql
             : typeof args.path === 'string'
@@ -302,7 +305,8 @@ export class ToolExecutor {
     if (hint) return this.#reply(actionId, hint);
 
     const run = runKey(args, this.#opts.workspaceDir);
-    const approval =
+    const person = this.#opts.personMessages ?? [];
+    const needed =
       this.#opts.confirmationMode || toolName === 'authenticate_provider' || injectionGuardActive
         ? 'person'
         : approvalFor(toolName, args, isMcp, {
@@ -310,11 +314,16 @@ export class ToolExecutor {
             projectDirs: [this.#opts.workspaceDir, ...(this.#opts.projectDirs ?? [])],
             readFromOutside: Boolean(this.#taint.readFromOutside),
             isAcceptedRun: this.#taint.acceptedRuns?.includes(run),
-            personText: (this.#opts.personMessages ?? []).map((message) => `${message.text}\n${message.after ?? ''}`).join('\n')
+            personText: person.map((message) => `${message.text}\n${message.after ?? ''}`).join('\n'),
+            writtenByPerson: person.map((message) => message.text).join('\n'),
+            seenAddresses: this.#taint.seenAddresses
           });
+    // What was read tried to give orders: the person decides.
+    const approval = needed === 'review' && this.#taint.suspected ? 'person' : needed;
     if (approval !== 'none') {
       const reviewed = approval === 'review' && (await this.#review(actionId, toolName, args, isMcp));
       if (!reviewed && !(await this.#askApproval(actionId, toolName, offerAlwaysAllow))) return;
+      acceptAddresses(this.#taint, toolName, args, isMcp);
       if (this.#taint.readFromOutside && isCommand(toolName)) {
         acceptRun(this.#taint, run);
         this.#onEvent(reviewEvent(actionId, this.#roleLabel, { accepted_run: run }));
@@ -530,6 +539,7 @@ export class ToolExecutor {
       ? await this.#mcp.callTool(toolName, args, abortSignal)
       : await runTool(toolName, args, workspaceDir, abortSignal, conversationId, { provider, model, baseUrl, apiKey });
     if (readsFromOutside(toolName, isMcp)) this.#taint.readFromOutside = true;
+    recordSeenAddresses(this.#taint, toolName, args, isMcp, result);
     this.lastToolResult = result;
     this.#lockedFiles.recordResult(args, result);
     rememberCreatedDocument(conversationId, toolName, args, result);

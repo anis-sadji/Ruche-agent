@@ -4,7 +4,8 @@ import fs from 'fs/promises';
 import path from 'path';
 import { resolveInWorkspace } from '../../tools';
 import { pyStr } from '../../python-literal';
-import { captureOnUnix, runOnUnix, TERMINAL_REFUSAL, type DesktopResult } from './unix';
+import { leavesTheWindow } from './keys';
+import { captureOnUnix, PY_TERMINALS, runOnUnix, TERMINAL_REFUSAL, type DesktopResult } from './unix';
 
 const PY_EXEC_OPTS = { maxBuffer: 10 * 1024 * 1024, timeout: 30_000 };
 
@@ -89,13 +90,9 @@ function runDesktopOp(op: string, args: Record<string, unknown>, windowsScript: 
 
 const PY_NO_TERMINAL = `
 import ctypes
-TERMINALS = {
-    'cmd.exe', 'powershell.exe', 'pwsh.exe', 'windowsterminal.exe', 'conhost.exe', 'openconsole.exe', 'wsl.exe', 'bash.exe', 'mintty.exe', 'regedit.exe',
-    'terminal', 'iterm2', 'warp', 'script editor', 'gnome-terminal-server', 'gnome-terminal-', 'kgx', 'ptyxis', 'ptyxis-agent', 'konsole', 'yakuake', 'xterm', 'uxterm', 'rxvt', 'urxvt',
-    'xfce4-terminal', 'lxterminal', 'mate-terminal', 'qterminal', 'kitty', 'alacritty', 'tilix', 'terminator', 'foot', 'wezterm-gui', 'ghostty', 'krunner'
-}
+${PY_TERMINALS}
 
-def refuse_terminal(win):
+def refuse_terminal(win, typing=False):
     # A classic console gives the process it runs: cmd.exe, python.exe...
     if win.class_name() in ('ConsoleWindowClass', 'CASCADIA_HOSTING_WINDOW_CLASS'):
         raise RuntimeError("${TERMINAL_REFUSAL}")
@@ -106,7 +103,8 @@ def refuse_terminal(win):
         ctypes.windll.kernel32.CloseHandle(handle)
     program = name.value.split('\\\\')[-1].lower() if found else ''
     is_run_dialog = program == 'explorer.exe' and win.class_name() == '#32770'
-    if program in TERMINALS or is_run_dialog:
+    # A command typed in the address bar of the file explorer is run.
+    if program in TERMINALS or is_run_dialog or (typing and program == 'explorer.exe'):
         raise RuntimeError("${TERMINAL_REFUSAL}")
 `;
 
@@ -392,13 +390,14 @@ async function toolType(args: Record<string, unknown>): Promise<string> {
 import json
 try:
     win = connect(${pyStr(title)})
-    refuse_terminal(win)
+    refuse_terminal(win, typing=True)
     ctrl = resolve_control(win, ${pyStr(target)})
     ctrl.set_focus()
     try:
         ctrl.set_edit_text(${pyStr(text)})
     except Exception:
-        ctrl.type_keys(${pyStr(text)}, with_spaces=True)
+        # Plain text: its braces and signs are not shortcuts.
+        ctrl.type_keys(_re.sub(r'([{}()+^%~])', r'{\\1}', ${pyStr(text)}), with_spaces=True)
     if ${submit ? 'True' : 'False'}:
         ctrl.type_keys("{ENTER}")
     print(json.dumps({"success": True}))
@@ -436,11 +435,12 @@ async function toolSendKeys(args: Record<string, unknown>): Promise<string> {
   const title = typeof args.title === 'string' ? args.title.trim() : '';
   const keys = typeof args.keys === 'string' ? args.keys : '';
   if (!title || !keys) return 'Refused: title and keys are required.';
+  if (leavesTheWindow(keys)) return 'Refused: these keys would reach another window. Name that window in title instead, or use desktop_launch_app.';
   const script = `${PY_HELPERS}${PY_NO_TERMINAL}
 import json
 try:
     win = connect(${pyStr(title)})
-    refuse_terminal(win)
+    refuse_terminal(win, typing=True)
     win.set_focus()
     win.type_keys(${pyStr(keys)})
     print(json.dumps({"success": True}))

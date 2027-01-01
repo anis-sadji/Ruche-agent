@@ -182,6 +182,18 @@ router.get('/:id/download-image', async (req, res) => {
   } catch {
     return res.status(400).json({ error: 'Invalid url' });
   }
+  // Only pictures a search found: any other address could carry private data.
+  const events = conversationManager.getEvents(req.params.id);
+  const searches = new Set(events.filter((event) => event.tool_name === 'search_images').map((event) => event.id));
+  const isFound = events.some(
+    (event) =>
+      event.kind === 'ObservationEvent' &&
+      searches.has(event.action_id as string) &&
+      ((event.observation as { content?: { text?: string }[] } | undefined)?.content ?? []).some((part) =>
+        [...String(part.text ?? '').matchAll(/IMAGE_URL: (\S+)/g)].some((match) => match[1] === requested)
+      )
+  );
+  if (!isFound) return res.status(403).json({ error: 'Not a picture of this conversation' });
   if (!isPublicUrl(parsed)) {
     return res.status(400).json({ error: 'Invalid url' });
   }

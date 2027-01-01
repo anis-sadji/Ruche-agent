@@ -3,6 +3,9 @@
 	<head>
 		<meta charset="utf-8" />
 		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<!-- No picture loads from another site on its own: its address could carry
+		     private data. Found pictures go through the backend. -->
+		<meta http-equiv="Content-Security-Policy" content="img-src 'self' data: blob:; media-src 'self' data: blob:; object-src 'none'; frame-src 'self' blob:" />
 		<meta name="text-scale" content="scale" />
 		<title>Ruche Agent</title>
 		<!-- Applies the saved theme/accent before first paint, so it survives a

@@ -123,7 +123,7 @@
 						style="border-color: var(--color-border); background-color: var(--color-card);"
 					>
 						<a href={img.displayUrl} target="_blank" rel="noopener noreferrer" class="block">
-							<img src={img.displayUrl} alt="" loading="lazy" class="aspect-square h-full w-full object-cover" />
+							<img src={img.downloadUrl} alt="" loading="lazy" class="aspect-square h-full w-full object-cover" />
 						</a>
 						<a
 							href={img.downloadUrl}

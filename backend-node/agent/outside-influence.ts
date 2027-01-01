@@ -1,4 +1,5 @@
 import path from 'path';
+import { recordSeenAddresses } from './address-check';
 import { readsFromOutside, type PromptInjectionTaintState } from './prompt-injection';
 
 // Once something from outside was read (web page, email...), the code the
@@ -54,11 +55,19 @@ export function createConversationTaintState(events: Record<string, unknown>[]):
   const external = new Set(
     events.filter((event) => (event.observation as { kind?: unknown } | undefined)?.kind === 'McpObservation').map((event) => event.action_id)
   );
+  const calls = new Map<unknown, { toolName: string; args: Record<string, unknown>; isMcp: boolean }>();
   for (const event of events) {
+    const call = event.kind === 'ObservationEvent' ? calls.get(event.action_id) : undefined;
+    if (call) {
+      const content = (event.observation as { content?: { text?: unknown }[] } | undefined)?.content;
+      const text = Array.isArray(content) ? content.map((part) => String(part?.text ?? '')).join('\n') : '';
+      recordSeenAddresses(state, call.toolName, call.args, call.isMcp, text);
+    }
     if (event.kind === 'ActionReviewEvent' && typeof event.accepted_run === 'string') acceptRun(state, event.accepted_run);
     if (event.kind !== 'ActionEvent' || typeof event.tool_name !== 'string') continue;
     const args = (event.action ?? {}) as Record<string, unknown>;
     const isMcp = args.kind === 'McpAction' || external.has(event.id);
+    calls.set(event.id, { toolName: event.tool_name, args, isMcp });
     recordWrittenCode(state, event.tool_name, args, isMcp);
     if (readsFromOutside(event.tool_name, isMcp)) state.readFromOutside = true;
   }
