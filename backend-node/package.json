@@ -13,6 +13,7 @@
     "test:guards": "node ./node_modules/ts-node/dist/bin.js tests/security-guards.test.ts",
     "test:hardening": "node ./node_modules/ts-node/dist/bin.js tests/hardening.test.ts",
     "test:reviewer": "node ./node_modules/ts-node/dist/bin.js tests/action-reviewer.test.ts",
+    "test:protection": "node ./node_modules/ts-node/dist/bin.js tests/command-protection.test.ts",
     "test:engine": "node ./node_modules/ts-node/dist/bin.js tests/engine-behavior.test.ts",
     "test:office": "node ./node_modules/ts-node/dist/bin.js tests/office-files.test.ts",
     "test:mcp": "node ./node_modules/ts-node/dist/bin.js tests/mcp-startup.test.ts",

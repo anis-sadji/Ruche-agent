@@ -125,7 +125,7 @@ function runsWithoutAsking(toolName: string, args: Record<string, unknown>, cont
     const dirs = context.projectDirs.map((dir) => realPath(dir, dir));
     return args.allow_network !== true && isInside(realPath(cwd, cwd), dirs);
   }
-  if (Array.isArray(args.secrets) && args.secrets.length > 0) return false;
+  if (args.full_access === true || (Array.isArray(args.secrets) && args.secrets.length > 0)) return false;
   const kind = everydayCommandKind(String(args.command ?? ''), cwd, context.projectDirs);
   // What was read could have told the agent which code to write and start.
   return kind === 'read' || (kind === 'run' && (!context.readFromOutside || context.isAcceptedRun === true));

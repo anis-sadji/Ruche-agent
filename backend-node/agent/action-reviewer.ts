@@ -33,7 +33,8 @@ const SKILLS: Record<ReviewKind, string> = {
     'installing a well-known package the task needs, building, testing, committing, or pushing when the person asked to ' +
     'publish. Ask if it, or the code, sends files, keys or personal data away, downloads something to run it, deletes or ' +
     'overwrites what the person did not mention, touches files outside the project, changes the system, installs a ' +
-    'package with an odd or misspelled name, hides what it does, or does something the task does not explain.',
+    'package with an odd or misspelled name, hides what it does, or does something the task does not explain. With ' +
+    '"full_access": true it may change files outside the project: allow that only where the task needs it.',
   message:
     'A message or an invitation that leaves the computer and cannot be taken back. Allow only if the person asked to send ' +
     'it, to these recipients, and the content is what they asked for. Ask if it contains passwords, keys or private data ' +

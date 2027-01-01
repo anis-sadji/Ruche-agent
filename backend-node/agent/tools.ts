@@ -22,6 +22,7 @@ import { scrubSecrets } from './secret-scrub';
 import { isWindows, openOnUnix, pythonCommand, screenshotOnUnix, SHELL_NAME, shellInvocation } from './platform';
 import { pyStr } from './python-literal';
 import { isIsolationOn, runIsolatedCommand } from './sandbox';
+import { protectCommand, protectionHint } from './command-protection';
 import { DATA_DIR } from '../data-dir';
 import { BACKEND_DIR } from '../app-paths';
 import { OFFICE_APP_TOOL_NAMES } from './subagents/office';
@@ -434,6 +435,10 @@ export const TOOL_DEFINITIONS: ToolDef[] = [
         type: 'object',
         properties: {
           command: { type: 'string', description: 'The command to run.' },
+          full_access: {
+            type: 'boolean',
+            description: 'Set only when the task needs the command to change something outside the project folder and temporary files: another folder, a global install, another program.'
+          },
           allow_network: {
             type: 'boolean',
             description: 'Only matters when commands run isolated: gives this one internet access, e.g. to install a package. The person is asked first.'
@@ -2661,7 +2666,9 @@ export async function runTool(
           secretNames: Object.keys(getSecretsEnv()).filter((name) => !withheld.includes(name))
         });
       }
-      const shell = shellInvocation(command);
+      const shell = await protectCommand({
+        shell: shellInvocation(command), command, cwd: workspaceDir, workspaceDir, env, fullAccess: args.full_access === true
+      });
       return await new Promise<string>((resolve, reject) => {
         execFile(
           shell.file,
@@ -2674,7 +2681,8 @@ export async function runTool(
             // vars here so a command can reference $env:NAME without the
             // value ever appearing in chat history or a skill file. Only the
             // ones this command needs, see buildCommandEnv.
-            env,
+            env: shell.env,
+            windowsHide: true,
             // Forceful stop: killed via SIGTERM the instant the signal
             // fires, not just abandoned while it keeps running in the
             // background -- see engine.ts's abortSignal wiring.
@@ -2694,13 +2702,15 @@ export async function runTool(
               // raw one anyway.
               if (error.killed) {
                 resolve('Command timed out after 60s and was terminated.');
+              } else if (shell.isProtected) {
+                resolve(`Command failed with exit code ${error.code ?? 'unknown'}, without any output.`);
               } else if (error.message.startsWith('Command failed')) {
                 resolve(error.message.trim());
               } else {
                 resolve(`Command failed: ${error.message}`);
               }
             } else {
-              resolve((out || '(no output)') + (error ? withheldSecretsHint(out, withheld) : ''));
+              resolve((out || '(no output)') + (error ? withheldSecretsHint(out, withheld) : '') + protectionHint(shell, out));
             }
           }
         );

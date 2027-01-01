@@ -120,6 +120,8 @@ const DANGEROUS_COMMANDS = [
   /\bformat(?:\.com)?\s+[a-z]:|\bdd\s[^\n]*\bof=|\bcipher\s+\/w|clear-disk|format-volume|:\(\)\s*\{/i,
   /\bcurl\b[^\n]*\s(?:-[a-zA-Z]*[dFT]|--data\S*|--form\S*|--upload-file)(?:\s|=|["'@])|\b(?:scp|sftp|ftp|nc|ncat|netcat|telnet|rclone)\b|\brsync\b[^\n]*:|\b(?:iwr|irm|invoke-webrequest|invoke-restmethod)\b[^\n]*-(?:infile|body|method\s+(?:post|put))|uploadfile|uploadstring|\/dev\/tcp\//i,
   /\bgit\b[^\n]*\bpush\b[^\n]*(?:\s-[a-zA-Z]*f|--force|--mirror|--delete|\s\+\S|\s:\S)|\bgit\s+(?:config|filter-branch)\b|\bgit\b[^\n]*\s-c\s/i,
+  // This app itself, whose settings hold these very rules.
+  /(?:localhost|127\.0\.0\.1|\[::1\]|0\.0\.0\.0):3010\b/i,
   /(?:\.bash(?:rc|_profile)|\.zshrc|\.zprofile|\.profile|\$profile)\b|[\\/]startup[\\/]|launchagents|authorized_keys/i
 ];
 const DELETES = /(?:^|[\s;|&(])(?:rm|rmdir|rd|del|erase|ri|remove-item|unlink|shred|truncate|clear-content)(?:\s|$)|-delete\b/i;

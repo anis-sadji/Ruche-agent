@@ -2,6 +2,7 @@ import { acceptAddresses, recordSeenAddresses } from './address-check';
 import { randomUUID } from 'crypto';
 import { reviewAction } from './action-reviewer';
 import { approvalFor, canAlwaysAllow } from './approvals';
+import { withCommandContext } from './command-protection';
 import { BrokenArguments } from './guards/broken-arguments';
 import { duplicateDocumentHint, ReadFiles, rememberCreatedDocument } from './guards/duplicates';
 import { LockedFiles } from './guards/locked-files';
@@ -320,9 +321,11 @@ export class ToolExecutor {
           });
     // What was read tried to give orders: the person decides.
     const approval = needed === 'review' && this.#taint.suspected ? 'person' : needed;
+    let acceptedByPerson = false;
     if (approval !== 'none') {
       const reviewed = approval === 'review' && (await this.#review(actionId, toolName, args, isMcp));
       if (!reviewed && !(await this.#askApproval(actionId, toolName, offerAlwaysAllow))) return;
+      acceptedByPerson = !reviewed;
       acceptAddresses(this.#taint, toolName, args, isMcp);
       if (this.#taint.readFromOutside && isCommand(toolName)) {
         acceptRun(this.#taint, run);
@@ -337,7 +340,9 @@ export class ToolExecutor {
     if (repeat) return this.#reply(actionId, repeat);
     this.#lockedFiles.stopIfKnownLocked(args);
 
-    await this.#execute(actionId, toolName, args, isMcp);
+    await withCommandContext({ projectDirs: this.#opts.projectDirs ?? [], acceptedByPerson }, () =>
+      this.#execute(actionId, toolName, args, isMcp)
+    );
   }
 
   // Unconditional -- not gated by confirmationMode, since this isn't a
