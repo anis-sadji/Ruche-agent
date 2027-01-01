@@ -41,6 +41,7 @@ async function main(): Promise<void> {
   assert.match(await use('type', { title: TITLE, target: field, text }), /^Typed/);
   assert.equal(await use('get_text', { title: TITLE, target: field }), text);
   if (isMac) assert.equal(await use('get_text', { title: TITLE, target: 'name-field' }), text);
+  if (isMac) await refOf(/Button "close button"/);
 
   assert.match(await use('click', { title: TITLE, target: await refOf(/button.*"Save"/i) }), /^Clicked/);
   await labelSays('saved Été à 100%');
@@ -53,9 +54,11 @@ async function main(): Promise<void> {
   await labelSays('shortcut received');
 
   const shot = await use('screenshot', { title: TITLE, path: 'shot.png' });
-  assert.match(shot, /^Screenshot saved/);
+  const image = /^Screenshot saved: (.+)$/.exec(shot)?.[1];
+  assert.ok(image, 'a screenshot is saved');
   const { default: sharp } = await import('sharp');
-  const { width = 0, height = 0 } = await sharp(path.join(workspace, 'shot.png')).metadata();
+  const { width = 0, height = 0 } = await sharp(fs.readFileSync(image)).metadata();
+  fs.rmSync(image);
   assert.ok(width >= 300 && width <= 1000 && height >= 150 && height <= 700, `only the window: ${width}x${height}`);
 
   assert.match(await use('click', { title: TITLE, target: 'ref_999' }), /^Error: .*not found/);

@@ -407,7 +407,9 @@ def full_text(c):
     return text_of(get(c, "AXValue")) or text_of(get(c, "AXTitle")) or text_of(get(c, "AXDescription"))
 
 def label(c):
-    return text_of(get(c, "AXTitle")) or text_of(get(c, "AXDescription")) or text_of(get(c, "AXValue"))
+    text = text_of(get(c, "AXTitle")) or text_of(get(c, "AXDescription")) or text_of(get(c, "AXValue"))
+    # The red, yellow and green buttons have no title, only "close button"...
+    return text or (text_of(get(c, "AXRoleDescription")) if role(c) == "Button" else "")
 
 def ident(c):
     return text_of(get(c, "AXIdentifier"))
