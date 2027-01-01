@@ -14,7 +14,8 @@
     "test:hardening": "node ./node_modules/ts-node/dist/bin.js tests/hardening.test.ts",
     "test:engine": "node ./node_modules/ts-node/dist/bin.js tests/engine-behavior.test.ts",
     "test:office": "node ./node_modules/ts-node/dist/bin.js tests/office-files.test.ts",
-    "test:mcp": "node ./node_modules/ts-node/dist/bin.js tests/mcp-startup.test.ts"
+    "test:mcp": "node ./node_modules/ts-node/dist/bin.js tests/mcp-startup.test.ts",
+    "test:desktop": "node ./node_modules/ts-node/dist/bin.js tests/desktop-control.test.ts"
   },
   "nodemonConfig": {
     "ignore": [

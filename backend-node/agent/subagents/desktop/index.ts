@@ -1,4 +1,5 @@
 import { type ToolDef } from '../../tools';
+import { SYSTEM_NAME } from '../../platform';
 import { runAgentTurn, type RunTurnOptions, type EmittedEvent } from '../../engine';
 
 export const DESKTOP_APP_TOOL_NAMES = ['desktop_launch_app', 'desktop_close_app', 'desktop_list_windows', 'desktop_read_window', 'desktop_click', 'desktop_type', 'desktop_get_text', 'desktop_send_keys', 'desktop_screenshot'];
@@ -9,7 +10,7 @@ export const CALL_DESKTOP_AGENT_TOOL: ToolDef = {
     name: 'call_desktop_agent',
     description:
       'Delegates a real desktop-application-control task to a dedicated Desktop agent -- clicks, types into, and ' +
-      'reads any REAL WINDOWS APPLICATION already open on the PC (not just the browser -- use call_web_agent for ' +
+      'reads any REAL APPLICATION already open on the computer (not just the browser -- use call_web_agent for ' +
       'that). For an app that has no web/API access (an old business tool, a settings dialog, an install wizard). ' +
       'It starts with NO memory of this conversation -- `task` is the ONLY context it gets, so name the exact app/' +
       'window and exactly what to do in it.',
@@ -42,7 +43,8 @@ export async function runDesktopSubagent(
       {
         role: 'system',
         content:
-          "Tu es un agent de contrôle du bureau Windows. Tu pilotes de vraies applications déjà ouvertes en " +
+          `Tu es un agent de contrôle du bureau. Cet ordinateur : ${SYSTEM_NAME}. ` +
+          "Tu pilotes de vraies applications déjà ouvertes en " +
           "cliquant/tapant dans leurs vrais contrôles. RÈGLES STRICTES : (1) Ne touche QUE la fenêtre décrite " +
           "dans la tâche -- ne clique jamais dans une autre fenêtre ouverte par erreur. (2) Les [ref_N] renvoyés " +
           "par desktop_read_window ne sont valables que jusqu'à ce que la fenêtre change -- après un clic qui " +

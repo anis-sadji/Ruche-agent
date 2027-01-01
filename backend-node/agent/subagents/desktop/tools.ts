@@ -4,6 +4,7 @@ import fs from 'fs/promises';
 import path from 'path';
 import { resolveInWorkspace } from '../../tools';
 import { pyStr } from '../../python-literal';
+import { captureOnUnix, runOnUnix, type DesktopResult } from './unix';
 
 const PY_EXEC_OPTS = { maxBuffer: 10 * 1024 * 1024, timeout: 30_000 };
 
@@ -80,8 +81,13 @@ def resolve_control(win, target):
     return ctrl.wrapper_object()
 `;
 
-async function runPyScript(script: string, tag: string): Promise<{ ok: true; data: unknown } | { ok: false; error: string }> {
-  if (!isWindows) return { ok: false, error: 'Desktop control only works on Windows.' };
+// The scripts below are the Windows version of each operation; unix.ts has the
+// Linux and macOS ones, which answer with the same fields.
+function runDesktopOp(op: string, args: Record<string, unknown>, windowsScript: string): Promise<DesktopResult> {
+  return isWindows ? runPyScript(windowsScript, op) : runOnUnix(op, args);
+}
+
+async function runPyScript(script: string, tag: string): Promise<DesktopResult> {
   const scriptPath = path.join(os.tmpdir(), `_desktop_${tag}_${Date.now()}_${Math.random().toString(36).slice(2)}.py`);
   await fs.writeFile(scriptPath, script, 'utf8');
   try {
@@ -109,7 +115,7 @@ async function runPyScript(script: string, tag: string): Promise<{ ok: true; dat
 
 async function toolLaunchApp(args: Record<string, unknown>): Promise<string> {
   const command = typeof args.command === 'string' ? args.command.trim() : '';
-  if (!command) return 'Refused: command is empty (e.g. "notepad.exe", "calc.exe", or a full path to an .exe).';
+  if (!command) return 'Refused: command is empty.';
   const waitMs = typeof args.wait_ms === 'number' && args.wait_ms > 0 ? Math.min(args.wait_ms, 15000) : 2000;
   const script = `${PY_HELPERS}
 import json, time
@@ -194,7 +200,7 @@ try:
 except Exception as e:
     print(json.dumps({"success": False, "error": str(e)}))
 `;
-  const res = await runPyScript(script, 'launch');
+  const res = await runDesktopOp('launch', { command, wait_ms: waitMs }, script);
   if (!res.ok) return `Error: ${res.error}`;
   const data = res.data as { success: boolean; error?: string; new_titles?: string[]; reactivated_title?: string | null };
   if (!data.success) return `Error: could not launch "${command}" -- ${data.error}`;
@@ -220,7 +226,7 @@ except Exception as e:
   }
   if (hasUnsavedMarker) {
     return (
-      `Launched "${command}" -- window title: "${newTitles[0]}". Its title starts with "*", which on Windows means it ` +
+      `Launched "${command}" -- window title: "${newTitles[0]}". Its title starts with "*", which usually means it ` +
       `already has unsaved content -- read it with desktop_read_window/desktop_get_text before assuming it's blank.`
     );
   }
@@ -258,7 +264,7 @@ try:
 except Exception as e:
     print(json.dumps({"success": False, "error": str(e)}))
 `;
-  const res = await runPyScript(script, 'close');
+  const res = await runDesktopOp('close', { title, force }, script);
   if (!res.ok) return `Error: ${res.error}`;
   const data = res.data as { success: boolean; error?: string; mode?: string };
   if (!data.success) return `Error: closing "${title}" failed -- ${data.error}`;
@@ -284,7 +290,7 @@ for w in Desktop(backend="uia").windows():
         continue
 print(json.dumps(out))
 `;
-  const res = await runPyScript(script, 'list');
+  const res = await runDesktopOp('list', {}, script);
   if (!res.ok) return `Error: ${res.error}`;
   const windows = res.data as Array<{ title: string; process_id: number }>;
   if (windows.length === 0) return '(no visible top-level windows found)';
@@ -317,7 +323,7 @@ try:
 except Exception as e:
     print(json.dumps({"success": False, "error": str(e)}))
 `;
-  const res = await runPyScript(script, 'read');
+  const res = await runDesktopOp('read', { title }, script);
   if (!res.ok) return `Error: ${res.error}`;
   const data = res.data as { success: boolean; error?: string; title?: string; controls?: Array<{ type: string; text: string; auto_id: string }> };
   if (!data.success) return `Error: ${data.error}`;
@@ -345,7 +351,7 @@ try:
 except Exception as e:
     print(json.dumps({"success": False, "error": str(e)}))
 `;
-  const res = await runPyScript(script, 'click');
+  const res = await runDesktopOp('click', { title, target }, script);
   if (!res.ok) return `Error: ${res.error}`;
   const data = res.data as { success: boolean; error?: string };
   if (!data.success) return `Error: click on "${target}" failed -- ${data.error}`;
@@ -374,7 +380,7 @@ try:
 except Exception as e:
     print(json.dumps({"success": False, "error": str(e)}))
 `;
-  const res = await runPyScript(script, 'type');
+  const res = await runDesktopOp('type', { title, target, text, submit }, script);
   if (!res.ok) return `Error: ${res.error}`;
   const data = res.data as { success: boolean; error?: string };
   if (!data.success) return `Error: typing into "${target}" failed -- ${data.error}`;
@@ -394,7 +400,7 @@ try:
 except Exception as e:
     print(json.dumps({"success": False, "error": str(e)}))
 `;
-  const res = await runPyScript(script, 'gettext');
+  const res = await runDesktopOp('gettext', { title, target }, script);
   if (!res.ok) return `Error: ${res.error}`;
   const data = res.data as { success: boolean; error?: string; text?: string };
   if (!data.success) return `Error: ${data.error}`;
@@ -415,7 +421,7 @@ try:
 except Exception as e:
     print(json.dumps({"success": False, "error": str(e)}))
 `;
-  const res = await runPyScript(script, 'keys');
+  const res = await runDesktopOp('keys', { title, keys }, script);
   if (!res.ok) return `Error: ${res.error}`;
   const data = res.data as { success: boolean; error?: string };
   if (!data.success) return `Error: sending keys to "${title}" failed -- ${data.error}`;
@@ -437,7 +443,7 @@ try:
 except Exception as e:
     print(json.dumps({"success": False, "error": str(e)}))
 `;
-  const res = await runPyScript(script, 'shot');
+  const res = isWindows ? await runPyScript(script, 'shot') : await captureOnUnix(title, outPath);
   if (!res.ok) return `Error: ${res.error}`;
   const data = res.data as { success: boolean; error?: string };
   if (!data.success) return `Error: screenshot of "${title}" failed -- ${data.error}`;

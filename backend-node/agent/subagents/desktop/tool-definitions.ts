@@ -1,13 +1,21 @@
+import { isMac, isWindows } from '../../platform';
+
+const COMMAND_EXAMPLES = isWindows
+  ? 'e.g. "notepad.exe", "calc.exe", or a full path to an .exe/.lnk.'
+  : isMac
+    ? 'The application name, e.g. "TextEdit", "Calculator", or a full path to an .app.'
+    : 'The program name, e.g. "gedit", "gnome-calculator", or a full path to a program.';
+
 export const DESKTOP_TOOL_DEFINITIONS = [
   {
     type: 'function',
     function: {
       name: 'desktop_launch_app',
-      description: 'Launches a Windows application (not already open) so it can then be controlled with the other desktop_* tools. Use this first if the target app is not already running.',
+      description: 'Launches an application (not already open) so it can then be controlled with the other desktop_* tools. Use this first if the target app is not already running.',
       parameters: {
         type: 'object',
         properties: {
-          command: { type: 'string', description: 'e.g. "notepad.exe", "calc.exe", or a full path to an .exe/.lnk.' },
+          command: { type: 'string', description: COMMAND_EXAMPLES },
           wait_ms: { type: 'number', description: 'How long to wait for its window to appear before reporting back. Defaults to 2000ms, capped at 15000ms.' }
         },
         required: ['command']
@@ -95,7 +103,9 @@ export const DESKTOP_TOOL_DEFINITIONS = [
       description:
         'Sends a raw key sequence to the whole window (keyboard shortcuts, Enter, Tab...). Uses pywinauto/' +
         'SendKeys syntax, NOT literal text -- named keys go in braces ("{ENTER}", "{TAB}", "{ESC}", "{F4}"), ' +
-        '"^" prefixes Ctrl ("^s" = Ctrl+S), "%" prefixes Alt ("%{F4}" = Alt+F4), "+" prefixes Shift. The characters ' +
+        (isMac
+          ? '"^" prefixes Command ("^s" = Command+S), "%" prefixes Option, "+" prefixes Shift. The characters '
+          : '"^" prefixes Ctrl ("^s" = Ctrl+S), "%" prefixes Alt ("%{F4}" = Alt+F4), "+" prefixes Shift. The characters ') +
         '+^%~(){} are ALL special in this syntax -- to send one of them literally (e.g. typing a real "+"), wrap ' +
         'it in braces: "{+}". For a normal text field, prefer desktop_type instead, which does not have this ' +
         'escaping requirement.',
