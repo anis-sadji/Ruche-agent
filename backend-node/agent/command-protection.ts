@@ -1,23 +1,24 @@
 import { AsyncLocalStorage } from 'async_hooks';
-import { exec, execFile } from 'child_process';
+import { execFile } from 'child_process';
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
 import { DATA_DIR as dataDir } from '../data-dir';
 import { isMac, isWindows, pythonCommand } from './platform';
-import { LINUX_LAUNCHER, WINDOWS_LAUNCHER } from './command-launchers';
+import { LINUX_LAUNCHER } from './command-launchers';
 import { isTooWideToMount } from './sandbox';
 import { isDangerousCommand, isInside, realPath } from './sensitive-targets';
 
 // Every shell command of the agents runs with the protection of the system
 // itself: it can change the project and temporary files, nothing else of the
 // computer. On Linux and macOS it cannot read keys and passwords either.
-// Nothing to install: Landlock on Linux, sandbox-exec on macOS, a restricted
-// token on Windows. The checks of approvals.ts sort commands; this limits what
+// Nothing to install: Landlock on Linux, sandbox-exec on macOS. The checks of approvals.ts sort commands; this limits what
 // one can do when it is not what it looked like.
 //
 // Where the system cannot do it (Linux older than 6.2, no Python), commands
-// run as they did before.
+// run as they did before. So do they on Windows: its restricted tokens stop
+// node from talking to the programs it starts, which breaks most builds, and
+// still let a command move files of other folders.
 
 // What the turn knows about the action, without passing it through every tool.
 type Folders = { projectDirs: string[]; acceptedByPerson: boolean };
@@ -26,7 +27,6 @@ export const withCommandContext = <T>(context: Folders, run: () => Promise<T>): 
 
 const OWN_DIR = path.join(dataDir, 'commands');
 const CACHE_DIR = path.join(OWN_DIR, 'cache');
-const TEMP_DIR = path.join(OWN_DIR, 'temp');
 
 // The usual caches are out of reach: what a command leaves there would be used
 // later by programs that are not limited.
@@ -58,6 +58,10 @@ const MAC_WRITABLE = ['/private/tmp', '/private/var/tmp', '/private/var/folders'
 // These ask another program to act, and that one is not limited.
 const MAC_HELPERS = ['/bin/launchctl', '/usr/bin/open', '/usr/bin/osascript', '/usr/bin/security', '/usr/bin/at', '/usr/bin/crontab'];
 
+// This app answers any program of the computer, and its settings hold the rules
+// for commands: they cannot reach it.
+const ownPort = (): number => Number(process.env.PORT) || 3010;
+
 export function macProfile(writable: string[], hidden: string[]): string {
   const list = (kind: string, paths: string[]) => paths.map((item) => `(${kind} ${JSON.stringify(item)})`).join(' ');
   return [
@@ -68,7 +72,8 @@ export function macProfile(writable: string[], hidden: string[]): string {
     // The project may be inside one of them.
     `(allow file-read* file-write* ${list('subpath', writable)})`,
     `(deny process-exec ${list('literal', MAC_HELPERS)})`,
-    '(deny appleevent-send)'
+    '(deny appleevent-send)',
+    `(deny network-outbound (remote tcp "localhost:${ownPort()}"))`
   ].join('\n');
 }
 
@@ -78,8 +83,7 @@ function findPython(): Promise<string | null> {
   return (python ??= new Promise((resolve) => {
     const done = (error: Error | null, stdout: string) => resolve(error || !path.isAbsolute(stdout.trim()) ? null : stdout.trim());
     const code = 'import sys;print(sys.executable)';
-    if (isWindows) exec(`python -I -c "${code}"`, { cwd: dataDir, timeout: 20_000, windowsHide: true }, done);
-    else execFile(pythonCommand(), ['-I', '-c', code], { cwd: dataDir, timeout: 20_000 }, done);
+    execFile(pythonCommand(), ['-I', '-c', code], { cwd: dataDir, timeout: 20_000 }, done);
   }));
 }
 
@@ -89,9 +93,9 @@ async function wrap(shell: Invocation, writable: string[], hidden: string[]): Pr
   if (isMac) return { file: '/usr/bin/sandbox-exec', args: ['-p', macProfile(writable, hidden), shell.file, ...shell.args] };
   const program = await findPython();
   if (!program) return null;
-  const options = JSON.stringify({ command: [shell.file, ...shell.args], writable, hidden });
+  const options = JSON.stringify({ command: [shell.file, ...shell.args], writable, hidden, port: ownPort() });
   // Given whole, never through a file that a command could change before it is read.
-  return { file: program, args: ['-I', '-W', 'ignore', '-c', isWindows ? WINDOWS_LAUNCHER : LINUX_LAUNCHER, options] };
+  return { file: program, args: ['-I', '-W', 'ignore', '-c', LINUX_LAUNCHER, options] };
 }
 
 // Tried once for real: what a system announces and what it does can differ.
@@ -99,13 +103,13 @@ let available: Promise<boolean> | undefined;
 let isKnownAvailable = false;
 export function isProtectionAvailable(): Promise<boolean> {
   return (available ??= (async () => {
+    if (isWindows) return false;
     try {
-      for (const dir of [CACHE_DIR, TEMP_DIR]) fs.mkdirSync(dir, { recursive: true });
-      const shell = isWindows ? { file: 'cmd.exe', args: ['/d', '/c', 'exit 7'] } : { file: '/bin/sh', args: ['-c', 'exit 7'] };
-      const wrapped = await wrap(shell, [realPath(OWN_DIR, OWN_DIR)], []);
+      fs.mkdirSync(CACHE_DIR, { recursive: true });
+      const wrapped = await wrap({ file: '/bin/sh', args: ['-c', 'exit 7'] }, [realPath(OWN_DIR, OWN_DIR)], []);
       if (!wrapped) return false;
       isKnownAvailable = await new Promise<boolean>((resolve) => {
-        execFile(wrapped.file, wrapped.args, { cwd: OWN_DIR, timeout: 20_000, windowsHide: true }, (error) => resolve(error?.code === 7));
+        execFile(wrapped.file, wrapped.args, { cwd: OWN_DIR, timeout: 20_000 }, (error) => resolve(error?.code === 7));
       });
       return isKnownAvailable;
     } catch {
@@ -136,8 +140,7 @@ export async function protectCommand(options: {
   const wrapped = await wrap(shell, writable, hiddenPaths(command));
   if (!wrapped) return asBefore;
   const added = Object.fromEntries(Object.entries(CACHES).map(([name, folder]) => [name, path.join(CACHE_DIR, folder)]));
-  if (isWindows) added.TEMP = added.TMP = TEMP_DIR;
-  // Names are the same in any case on Windows, and for npm.
+  // npm reads these names in any case.
   const replaced = new Set(Object.keys(added).map((name) => name.toUpperCase()));
   const kept = Object.fromEntries(Object.entries(env).filter(([name]) => !replaced.has(name.toUpperCase())));
   return { ...wrapped, env: { ...kept, ...added }, isProtected: true };

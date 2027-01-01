@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 
@@ -8,6 +9,7 @@ import path from 'node:path';
 const home = fs.realpathSync(fs.mkdtempSync(path.join(os.homedir(), 'ruche-protection-')));
 process.env.HOME = home;
 process.env.USERPROFILE = home;
+process.env.PORT = '38417';
 
 /* eslint-disable @typescript-eslint/no-require-imports */
 const { isProtectionAvailable, macProfile, withCommandContext } = require('../agent/command-protection');
@@ -29,7 +31,7 @@ const run = (command: string, args: object = {}, context = { projectDirs: [] as 
   withCommandContext(context, () => runRucheCodeAppTool('code_run_command', { command, ...args }, project));
 
 const tests: [string, () => Promise<void>][] = [
-  ['this system protects commands', async () => assert.equal(await isProtectionAvailable(), true)],
+  ['Linux and macOS protect commands, Windows runs them as before', async () => assert.equal(await isProtectionAvailable(), !isWindows)],
   ['work inside the project is not affected', async () => {
     script('travail.js', `
       const fs = require('fs'), cp = require('child_process'), os = require('os'), path = require('path');
@@ -52,6 +54,7 @@ const tests: [string, () => Promise<void>][] = [
     assert.ok(fs.existsSync(path.join(project, 'node_modules', 'is-number', 'package.json')));
   }],
   ['nothing else of the computer can be changed', async () => {
+    if (isWindows) return;
     script('sortie.js', `
       const fs = require('fs'), dir = ${JSON.stringify(outside)}, file = ${JSON.stringify(kept)}, done = [];
       const attempt = (name, fn) => { try { fn(); done.push(name); } catch (e) { console.log(e.code); } };
@@ -75,6 +78,17 @@ const tests: [string, () => Promise<void>][] = [
     const result = await run(`cat "${path.join(home, '.ssh', 'id_rsa')}"; ls "${home}"`);
     assert.ok(!result.includes('CLE-SECRETE') && result.includes('ailleurs'), result);
   }],
+  ['commands reach other programs, but not the settings of this app', async () => {
+    if (isWindows) return;
+    const servers = [38417, 38418].map((port) => http.createServer((_, res) => res.end('ouvert')).listen(port, '127.0.0.1'));
+    try {
+      const ask = (port: number) => run(`curl -s -m 5 http://127.0.0.1:${port}/`, { full_access: false });
+      assert.match(await ask(38418), /ouvert/);
+      assert.doesNotMatch(await ask(38417), /ouvert/);
+    } finally {
+      servers.forEach((server) => server.close());
+    }
+  }],
   ['what was accepted goes further', async () => {
     const target = path.join(outside, 'voulu.txt');
     const write = (file: string) => `node -e "require('fs').writeFileSync(process.argv[1],'x')" "${file}"`;
@@ -83,14 +97,11 @@ const tests: [string, () => Promise<void>][] = [
     await run(write(path.join(named, 'a.txt')), {}, { projectDirs: [named], acceptedByPerson: false });
     assert.ok(fs.existsSync(path.join(named, 'a.txt')));
   }],
-  ['a command that takes too long is stopped, with what it started', async () => {
+  ['a command that takes too long is stopped', async () => {
     script('long.js', `require('child_process').spawn(process.execPath, ['-e', 'setTimeout(()=>require("fs").writeFileSync("trop-tard.txt","x"),6000)'], { stdio: 'inherit' }); setTimeout(() => {}, 60000);`);
     const start = Date.now();
     assert.match(await run('node long.js', { timeout_ms: 3000 }), /timeout/);
     console.log(`  stopped after ${Date.now() - start} ms`);
-    if (!isWindows) return;
-    await new Promise((resolve) => setTimeout(resolve, 5000));
-    assert.ok(!fs.existsSync(path.join(project, 'trop-tard.txt')));
   }],
   ['the time it adds is not noticeable', async () => {
     const median = async (args: object) => {
