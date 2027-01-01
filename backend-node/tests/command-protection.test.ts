@@ -43,7 +43,8 @@ const tests: [string, () => Promise<void>][] = [
     const result = await run('node travail.js');
     assert.match(result, /^\[exit code: 0\]/, result);
     assert.match(result, /undeux enfant é/, result);
-    assert.match(await run('node -e "process.exit(3)"'), /^\[exit code: 3\]/);
+    // PowerShell only says that it failed.
+    assert.match(await run('node -e "process.exit(3)"'), isWindows ? /^\[exit code: 1\]/ : /^\[exit code: 3\]/);
   }],
   ['git and npm work', async () => {
     const git = await run('git init -q . && git -c user.name=a -c user.email=a@b.c commit -q --allow-empty -m x && git log --oneline'.replace(/ && /g, isWindows ? '; ' : ' && '));
@@ -134,7 +135,11 @@ async function main(): Promise<void> {
     }
   }
   db.close();
-  fs.rmSync(home, { recursive: true, force: true, maxRetries: 10, retryDelay: 500 });
+  try {
+    fs.rmSync(home, { recursive: true, force: true, maxRetries: 10, retryDelay: 500 });
+  } catch {
+    // Windows keeps the folder of the command that was stopped for a while.
+  }
   if (failed > 0) process.exit(1);
   console.log(`\nALL ${tests.length} PROTECTION TESTS PASSED`);
   process.exit(0);
