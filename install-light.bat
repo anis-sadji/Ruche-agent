@@ -40,6 +40,6 @@ echo.
 echo [3/3] Installation terminee !
 echo   Lancez l'application avec "Demarrer Ruche Agent.bat"
 echo   Configurez votre IA dans Parametres -^> LLM.
-echo   Pour passer au mode complet (~5 Go) : lancez install-full.bat
+echo   Pour passer au mode complet (~2 Go) : lancez install-full.bat
 echo.
 pause

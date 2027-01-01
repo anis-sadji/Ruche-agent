@@ -11,7 +11,9 @@
 
 ## À propos
 
-**Ruche Agent** est un assistant desktop multi-agents pensé pour l'autonomie et la confidentialité. Utilisé avec un modèle local, **rien ne sort de votre PC** : pas de cloud obligatoire, pas de télémétrie, tout reste stocké chez vous. L'objectif est de retrouver dans une application locale les capacités des grands agents payants : exécution en arrière-plan, création et édition de fichiers, contrôle du bureau Windows, navigation web, e-mails, recherche et plus encore.
+**Ruche Agent** est un assistant desktop multi-agents pensé pour l'autonomie et la confidentialité. Utilisé avec un modèle local, **rien ne sort de votre PC** : pas de cloud obligatoire, pas de télémétrie, tout reste stocké chez vous. Il travaille en arrière-plan, crée et modifie des fichiers, navigue sur le web, gère vos e-mails, fait des recherches et plus encore.
+
+**Systèmes** : Windows, Linux et macOS. L'installation, le démarrage et les tests automatiques sont vérifiés sur Ubuntu et macOS à chaque modification. Le contrôle du bureau (agent Desktop) fonctionne uniquement sous Windows.
 
 Il fonctionne aussi bien avec :
 - **Les API cloud connues** : Anthropic (Claude), OpenAI, Google Gemini, Groq, DeepSeek, Mistral, OpenRouter, Together, xAI, Fireworks, Perplexity, Cerebras, Moonshot, MiniMax, GLM, NVIDIA, Qwen, ou tout endpoint compatible OpenAI.
@@ -91,10 +93,10 @@ Ces 11 agents sont intégrés dans le code mais n'ont pas encore été testés �
 
 ---
 
-## Installation : légère vs complète (~5 Go)
+## Installation : légère vs complète
 
 **Prérequis** : Node.js 22+ (recommandé : 24+) et Git.  
-L'installation complète avec l'IA locale embarquée, les embeddings, la dictée vocale Whisper et Chromium atteint **environ 5 Go** sur le disque. Deux scripts et commandes sont fournis selon votre besoin.
+L'installation complète avec l'IA locale embarquée, les embeddings, la dictée vocale Whisper et Chromium occupe **environ 2 Go** sur le disque, et la version légère **moins de 1 Go**. Comptez environ 500 Mo de plus avec une carte NVIDIA, et la taille du modèle de chat `.gguf` si vous en ajoutez un. Après chaque `npm install`, les fichiers destinés à d'autres systèmes ou à une carte graphique absente sont retirés automatiquement. Deux scripts et commandes sont fournis selon votre besoin.
 
 ### Option 1 : Installation légère (recommandée avec une API ou Ollama / LM Studio)
 
@@ -110,18 +112,18 @@ N'installe pas les runtimes IA embarqués lourds (`node-llama-cpp`, `@huggingfac
   (cd backend-node && npm run install:light) && (cd frontend-svelte && npm install)
   ```
 
-### Option 2 : Installation globale / complète (~5 Go)
+### Option 2 : Installation globale / complète (~2 Go)
 
 Installe l'ensemble des dépendances, y compris le moteur GGUF embarqué (`node-llama-cpp`), les embeddings locaux et la dictée vocale Whisper (`@huggingface/transformers`) et Chromium pour Playwright.
 
 - **Windows (double-clic)** : `install-full.bat`
 - **PowerShell** :
   ```powershell
-  cd backend-node; npm install --include=optional; npx playwright install chromium; cd ..\frontend-svelte; npm install; cd ..
+  cd backend-node; npm install --include=optional; npx playwright install --only-shell chromium; cd ..\frontend-svelte; npm install; cd ..
   ```
 - **Bash (macOS / Linux)** :
   ```bash
-  (cd backend-node && npm install --include=optional && npx playwright install chromium) && (cd frontend-svelte && npm install)
+  (cd backend-node && npm install --include=optional && npx playwright install --only-shell chromium) && (cd frontend-svelte && npm install)
   ```
 
 Pour le mode 100 % local :
@@ -330,7 +332,7 @@ Une fois ces identifiants renseignés et le backend lancé :
 ├── frontend-svelte/          # Interface Svelte 5 + Tailwind CSS + i18n (15 langues)
 ├── skills/                   # Skills embarqués (connaissances & bonnes pratiques)
 ├── install-light.bat         # Installation légère (API / Ollama)
-├── install-full.bat          # Installation complète (~5 Go, IA locale + Playwright)
+├── install-full.bat          # Installation complète (~2 Go, IA locale + Playwright)
 └── Démarrer Ruche Agent.bat  # Lanceur Windows
 ```
 
@@ -347,7 +349,7 @@ Ce projet repose sur de nombreux outils open source, modèles et inspirations :
 - **Protocole d'outils** : [Model Context Protocol SDK](https://modelcontextprotocol.io/) (`@modelcontextprotocol/sdk`) et `uv` / `uvx` d'Astral.
 - **Bureautique, documents, OCR et visuels** : `exceljs`, `pdf-parse`, `officeparser`, `mammoth`, `adm-zip`, `archiver`, `node-unrar-js`, [Tesseract.js](https://tesseract.projectnaptha.com/), `sharp`, [Lucide](https://lucide.dev/) (`lucide-static`).
 - **Web, scraping et automatisation** : [Playwright](https://playwright.dev/), `cheerio`, Crawl4AI.
-- **E-mail et OAuth** : `googleapis`, `@azure/msal-node`, `nodemailer`, `imapflow`, `mailparser`.
+- **E-mail et OAuth** : `google-auth-library`, `@azure/msal-node`, `nodemailer`, `imapflow`, `mailparser`.
 - **Sécurité** : `eslint`, `eslint-plugin-security`, [gitleaks](https://github.com/gitleaks/gitleaks), [osv-scanner](https://github.com/google/osv-scanner), [bandit](https://github.com/PyCQA/bandit).
 
 ---

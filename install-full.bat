@@ -1,6 +1,6 @@
 @echo off
 chcp 65001 >nul
-title Ruche Agent - Installation COMPLETE (~5 Go avec IA locale)
+title Ruche Agent - Installation COMPLETE (~2 Go avec IA locale)
 cd /d "%~dp0"
 
 echo ============================================================
@@ -8,10 +8,10 @@ echo   Installation COMPLETE (GLOBALE) de Ruche Agent
 echo   Inclut :
 echo     - Backend + Frontend complets
 echo     - Moteur LLM local embarque (node-llama-cpp, GGUF)
-echo     - Embeddings semantiques locaux (@xenova/transformers)
+echo     - Embeddings semantiques locaux (@huggingface/transformers)
 echo     - Dictee vocale locale Whisper (@huggingface/transformers)
 echo     - Navigateur Chromium pour Playwright (Web / Scraping)
-echo   Espace disque recommande : ~5 Go (avec modeles telecharges)
+echo   Espace disque recommande : ~2 Go, plus vos modeles de chat .gguf
 echo ============================================================
 echo.
 
@@ -32,7 +32,7 @@ popd
 echo.
 echo [2/4] Installation de Chromium (Playwright)...
 pushd "%~dp0backend-node"
-call npx playwright install chromium
+call npx playwright install --only-shell chromium
 if errorlevel 1 (
     echo AVERTISSEMENT : Playwright Chromium non installe (agents Web/Scraping limites).
 )
