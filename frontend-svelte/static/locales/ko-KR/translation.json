@@ -43,7 +43,6 @@
   "SETTINGS$LANGUAGE": "언어",
   "ANALYTICS$SEND_ANONYMOUS_DATA": "익명 사용 데이터 보내기",
   "SETTINGS$SAVING": "저장 중...",
-  "SETTINGS$SAVE_CHANGES": "변경 사항 저장",
   "SETTINGS$NAV_APPLICATION": "애플리케이션",
   "SETTINGS$NAV_SECRETS": "비밀",
   "SETTINGS$NAV_LLM": "LLM",
@@ -236,7 +235,7 @@
   "BUTTON$ACCEPT": "수락",
   "BUTTON$REJECT": "거부",
   "CONVERSATION$MODE_AUTO": "자동",
-  "CONVERSATION$MODE_AUTO_HINT": "에이전트가 확인 없이 스스로 작업을 수행합니다.",
+  "CONVERSATION$MODE_AUTO_HINT": "에이전트가 스스로 작업하며 민감한 작업 전에만 확인을 요청합니다.",
   "CONVERSATION$MODE_PLAN": "계획",
   "CONVERSATION$MODE_PLAN_HINT": "에이전트는 수행할 작업을 설명만 할 뿐, 어떤 작업도 실행하지 않습니다.",
   "CONVERSATION$MODE_MODIFICATION": "수정",
@@ -284,5 +283,14 @@
   "AUTH_WINDOW$SUCCESS_TITLE": "{provider}: 인증 성공 ✅",
   "AUTH_WINDOW$SUCCESS_CLOSING": "이 창은 자동으로 닫힙니다...",
   "AUTH_WINDOW$ERROR_TITLE": "{provider} 오류 ❌",
-  "AUTH_WINDOW$ERROR_CLOSE_MANUALLY": "이 탭을 닫아도 됩니다."
+  "AUTH_WINDOW$ERROR_CLOSE_MANUALLY": "이 탭을 닫아도 됩니다.",
+  "BUTTON$ALWAYS_ALLOW": "항상 허용",
+  "SETTINGS$CONFIRM_SENSITIVE": "민감한 작업 전에 확인",
+  "SETTINGS$CONFIRM_SENSITIVE_TOOLTIP": "일반적이지 않은 명령 실행, 메시지 전송 또는 삭제 전에 승인을 기다립니다. 프로젝트 안의 일상적인 명령은 묻지 않고 실행됩니다.",
+  "SETTINGS$ALWAYS_ALLOWED": "항상 허용된 작업",
+  "SETTINGS$ALWAYS_ALLOWED_REMOVE": "다시 확인",
+  "ERROR$FILE_CAN_RUN": "이 파일은 프로그램을 실행할 수 있거나 네트워크에 있습니다. 신뢰한다면 폴더에서 직접 여세요.",
+  "SETTINGS$ISOLATE_COMMANDS": "Docker에서 명령 격리",
+  "SETTINGS$ISOLATE_COMMANDS_TOOLTIP": "에이전트의 명령이 프로젝트 폴더만 볼 수 있는 컨테이너에서 인터넷 없이 실행됩니다. Docker Desktop이 필요합니다.",
+  "SETTINGS$ISOLATE_COMMANDS_NO_DOCKER": "Docker가 실행 중이 아닙니다. 시작할 때까지 명령이 거부됩니다."
 }

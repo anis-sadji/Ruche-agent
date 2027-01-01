@@ -1,3 +1,4 @@
+import { isWindows } from '../../platform';
 import * as nodemailer from 'nodemailer';
 import { ImapFlow } from 'imapflow';
 import { simpleParser } from 'mailparser';
@@ -8,14 +9,17 @@ import * as os from 'os';
 import * as crypto from 'crypto';
 
 import { exec, execFile } from 'child_process';
+import { createOAuthState, isOAuthProvider } from '../../../auth/oauth-state';
 
 async function authenticateProvider(args: Record<string, unknown>): Promise<string> {
-  const provider = args.provider as string;
-  const port = process.env.PORT || 3000;
-  // Purely alphanumeric marker (provider name + timestamp) -- safe to embed
+  // The value ends up in a command line and a PowerShell script below.
+  const provider = args.provider;
+  if (!isOAuthProvider(provider)) return 'Refused: provider must be "google" or "microsoft".';
+  const port = Number(process.env.PORT) || 3000;
+  // Purely alphanumeric marker (provider name + random hex) -- safe to embed
   // unescaped in a URL query string, an HTML <title>, and a PowerShell
   // -like pattern all at once, no injection surface anywhere it's used.
-  const marker = `yauth${provider}${Date.now()}`;
+  const marker = createOAuthState(provider);
 
   const url = provider === 'microsoft'
     ? `http://localhost:${port}/api/auth/microsoft/login?state=${marker}`
@@ -100,7 +104,7 @@ $cb = {
 }
 [YAuthWinCloser]::EnumWindows($cb, [IntPtr]::Zero) | Out-Null
 `;
-      execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script], () => {});
+      if (isWindows) execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script], () => {});
     };
 
     const interval = setInterval(() => {

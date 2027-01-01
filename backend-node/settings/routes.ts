@@ -1,5 +1,6 @@
 import express from 'express';
 import { db } from '../db';
+import { dockerState } from '../agent/sandbox';
 import { clearSecretScrubCache } from '../agent/secret-scrub';
 import { encryptSecret } from '../secrets/crypto';
 
@@ -7,14 +8,22 @@ export const router = express.Router();
 
 const DEFAULT_SETTINGS: Record<string, string | boolean | null> = {
   language: 'en',
-  light_theme_enabled: true
+  light_theme_enabled: true,
+  confirm_sensitive_actions: true
 };
 
 const BOOLEAN_KEYS = new Set([
   'light_theme_enabled',
   'confirmation_mode',
+  'confirm_sensitive_actions',
+  'isolate_commands',
   'enable_sound_notifications'
 ]);
+
+// For the isolation switch, which needs Docker to be started.
+router.get('/docker', async (req, res) => {
+  res.json({ state: await dockerState() });
+});
 
 router.get('/', (req, res) => {
   const rows = db.prepare('SELECT key, value FROM settings').all() as { key: string; value: string }[];

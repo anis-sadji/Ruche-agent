@@ -43,7 +43,6 @@
   "SETTINGS$LANGUAGE": "语言",
   "ANALYTICS$SEND_ANONYMOUS_DATA": "发送匿名使用数据",
   "SETTINGS$SAVING": "保存中...",
-  "SETTINGS$SAVE_CHANGES": "保存更改",
   "SETTINGS$NAV_APPLICATION": "应用程序",
   "SETTINGS$NAV_SECRETS": "机密",
   "SETTINGS$NAV_LLM": "LLM",
@@ -236,7 +235,7 @@
   "BUTTON$ACCEPT": "接受",
   "BUTTON$REJECT": "拒绝",
   "CONVERSATION$MODE_AUTO": "自动",
-  "CONVERSATION$MODE_AUTO_HINT": "代理会自主行动，无需确认。",
+  "CONVERSATION$MODE_AUTO_HINT": "代理会自主行动，仅在执行敏感操作前征求您的同意。",
   "CONVERSATION$MODE_PLAN": "计划",
   "CONVERSATION$MODE_PLAN_HINT": "代理只会描述它将执行的操作，不会实际执行任何操作。",
   "CONVERSATION$MODE_MODIFICATION": "修改",
@@ -284,5 +283,14 @@
   "AUTH_WINDOW$SUCCESS_TITLE": "{provider}：认证成功 ✅",
   "AUTH_WINDOW$SUCCESS_CLOSING": "此窗口将自动关闭...",
   "AUTH_WINDOW$ERROR_TITLE": "{provider} 错误 ❌",
-  "AUTH_WINDOW$ERROR_CLOSE_MANUALLY": "您可以关闭此标签页。"
+  "AUTH_WINDOW$ERROR_CLOSE_MANUALLY": "您可以关闭此标签页。",
+  "BUTTON$ALWAYS_ALLOW": "始终允许",
+  "SETTINGS$CONFIRM_SENSITIVE": "敏感操作前询问",
+  "SETTINGS$CONFIRM_SENSITIVE_TOOLTIP": "在运行不常见的命令、发送消息或删除内容之前等待您的批准。项目内的日常命令无需询问即可运行。",
+  "SETTINGS$ALWAYS_ALLOWED": "始终允许的操作",
+  "SETTINGS$ALWAYS_ALLOWED_REMOVE": "重新询问",
+  "ERROR$FILE_CAN_RUN": "此文件可能会运行程序或位于网络上。如果您信任它，请从其文件夹中打开。",
+  "SETTINGS$ISOLATE_COMMANDS": "在 Docker 中隔离命令",
+  "SETTINGS$ISOLATE_COMMANDS_TOOLTIP": "代理的命令在只能看到项目文件夹的容器中运行，且无法访问互联网。需要 Docker Desktop。",
+  "SETTINGS$ISOLATE_COMMANDS_NO_DOCKER": "Docker 未运行：在您启动它之前，命令将被拒绝。"
 }

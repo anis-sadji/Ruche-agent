@@ -3,6 +3,7 @@ import fs from 'fs';
 import path from 'path';
 import { REPO_DIR } from '../app-paths';
 import { db } from '../db';
+import { consumeOAuthState, createOAuthState, isPendingOAuthState, type OAuthProvider } from './oauth-state';
 import { generateGoogleAuthUrl, handleGoogleCallback, generateMicrosoftAuthUrl, handleMicrosoftCallback } from './service';
 
 export const router = Router();
@@ -81,6 +82,18 @@ function t(lang: string, key: string, vars: Record<string, string> = {}): string
   return str;
 }
 
+function escapeHtml(text: string): string {
+  return text.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+}
+
+// authenticate_provider registers its state before opening the window. The
+// login link can also be opened directly, which starts a new one.
+function loginState(provider: OAuthProvider, requested: unknown): string {
+  return isPendingOAuthState(provider, requested) ? requested : createOAuthState(provider);
+}
+
+const UNKNOWN_SIGN_IN = 'Connexion refusée : elle n\'a pas été lancée depuis Ruche, ou elle a expiré. Relancez la connexion.';
+
 function authWindowPage(provider: string, opts: { success: true } | { success: false; message: string }, state: unknown): string {
   const lang = currentLanguage();
   if (opts.success) {
@@ -94,14 +107,14 @@ function authWindowPage(provider: string, opts: { success: true } | { success: f
   return (
     `${titleTag(state)}` +
     `<h1 style="color: red; text-align: center;">${t(lang, 'AUTH_WINDOW$ERROR_TITLE', { provider })}</h1>` +
-    `<p style="text-align: center;">${opts.message}</p>` +
+    `<p style="text-align: center;">${escapeHtml(opts.message)}</p>` +
     `<p style="text-align: center;">${t(lang, 'AUTH_WINDOW$ERROR_CLOSE_MANUALLY')}</p>`
   );
 }
 
 router.get('/google/login', (req, res) => {
   try {
-    const url = generateGoogleAuthUrl(req.query.state as string | undefined);
+    const url = generateGoogleAuthUrl(loginState('google', req.query.state));
     res.redirect(url);
   } catch (err: any) {
     res.status(500).json({ error: err.message });
@@ -109,8 +122,11 @@ router.get('/google/login', (req, res) => {
 });
 
 router.get('/google/callback', async (req, res) => {
-  const code = req.query.code as string;
-  if (!code) return res.status(400).send("Code manquant.");
+  if (!consumeOAuthState('google', req.query.state)) {
+    return res.status(403).send(authWindowPage('Google', { success: false, message: UNKNOWN_SIGN_IN }, undefined));
+  }
+  const code = req.query.code;
+  if (typeof code !== 'string' || !code) return res.status(400).send("Code manquant.");
   try {
     await handleGoogleCallback(code);
     res.send(authWindowPage('Google', { success: true }, req.query.state));
@@ -121,7 +137,7 @@ router.get('/google/callback', async (req, res) => {
 
 router.get('/microsoft/login', async (req, res) => {
   try {
-    const url = await generateMicrosoftAuthUrl(req.query.state as string | undefined);
+    const url = await generateMicrosoftAuthUrl(loginState('microsoft', req.query.state));
     res.redirect(url);
   } catch (err: any) {
     res.status(500).json({ error: err.message });
@@ -129,8 +145,11 @@ router.get('/microsoft/login', async (req, res) => {
 });
 
 router.get('/microsoft/callback', async (req, res) => {
-  const code = req.query.code as string;
-  if (!code) return res.status(400).send("Code manquant.");
+  if (!consumeOAuthState('microsoft', req.query.state)) {
+    return res.status(403).send(authWindowPage('Microsoft', { success: false, message: UNKNOWN_SIGN_IN }, undefined));
+  }
+  const code = req.query.code;
+  if (typeof code !== 'string' || !code) return res.status(400).send("Code manquant.");
   try {
     await handleMicrosoftCallback(code);
     res.send(authWindowPage('Microsoft', { success: true }, req.query.state));

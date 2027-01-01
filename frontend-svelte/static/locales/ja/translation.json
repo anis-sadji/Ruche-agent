@@ -43,7 +43,6 @@
   "SETTINGS$LANGUAGE": "言語",
   "ANALYTICS$SEND_ANONYMOUS_DATA": "匿名の使用データを送信する",
   "SETTINGS$SAVING": "保存中...",
-  "SETTINGS$SAVE_CHANGES": "変更を保存",
   "SETTINGS$NAV_APPLICATION": "アプリケーション",
   "SETTINGS$NAV_SECRETS": "シークレット",
   "SETTINGS$NAV_LLM": "LLM",
@@ -236,7 +235,7 @@
   "BUTTON$ACCEPT": "承認",
   "BUTTON$REJECT": "拒否",
   "CONVERSATION$MODE_AUTO": "自動",
-  "CONVERSATION$MODE_AUTO_HINT": "エージェントが自律的に行動し、確認は不要です。",
+  "CONVERSATION$MODE_AUTO_HINT": "エージェントが自律的に行動し、慎重を要する操作の前だけ確認します。",
   "CONVERSATION$MODE_PLAN": "計画",
   "CONVERSATION$MODE_PLAN_HINT": "エージェントは何をするかを説明するだけで、アクションは一切実行できません。",
   "CONVERSATION$MODE_MODIFICATION": "変更",
@@ -284,5 +283,14 @@
   "AUTH_WINDOW$SUCCESS_TITLE": "{provider}: 認証に成功しました ✅",
   "AUTH_WINDOW$SUCCESS_CLOSING": "このウィンドウは自動的に閉じます...",
   "AUTH_WINDOW$ERROR_TITLE": "{provider} エラー ❌",
-  "AUTH_WINDOW$ERROR_CLOSE_MANUALLY": "このタブを閉じても構いません。"
+  "AUTH_WINDOW$ERROR_CLOSE_MANUALLY": "このタブを閉じても構いません。",
+  "BUTTON$ALWAYS_ALLOW": "常に許可",
+  "SETTINGS$CONFIRM_SENSITIVE": "重要な操作の前に確認する",
+  "SETTINGS$CONFIRM_SENSITIVE_TOOLTIP": "通常とは異なるコマンドの実行、メッセージの送信、削除の前に承認を待ちます。プロジェクト内の日常的なコマンドは確認なしで実行されます。",
+  "SETTINGS$ALWAYS_ALLOWED": "常に許可されている操作",
+  "SETTINGS$ALWAYS_ALLOWED_REMOVE": "再び確認する",
+  "ERROR$FILE_CAN_RUN": "このファイルはプログラムを実行する可能性があるか、ネットワーク上にあります。信頼できる場合はフォルダーから開いてください。",
+  "SETTINGS$ISOLATE_COMMANDS": "コマンドを Docker で隔離",
+  "SETTINGS$ISOLATE_COMMANDS_TOOLTIP": "エージェントのコマンドは、プロジェクトフォルダーだけが見えるコンテナー内で、インターネット接続なしで実行されます。Docker Desktop が必要です。",
+  "SETTINGS$ISOLATE_COMMANDS_NO_DOCKER": "Docker が起動していません。起動するまでコマンドは拒否されます。"
 }

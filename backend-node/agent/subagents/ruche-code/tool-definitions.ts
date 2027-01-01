@@ -1,3 +1,5 @@
+import { SHELL_NAME } from '../../platform';
+
 export const RUCHE_CODE_TOOL_DEFINITIONS = [
   {
     type: 'function',
@@ -90,7 +92,8 @@ export const RUCHE_CODE_TOOL_DEFINITIONS = [
     function: {
       name: 'code_run_command',
       description:
-        'Runs a shell command (PowerShell) -- install dependencies, build, run tests/lint, use git, start/stop a ' +
+        `Runs a shell command (${SHELL_NAME}) -- ` +
+        'install dependencies, build, run tests/lint, use git, start/stop a ' +
         'process, anything a terminal can do. The result always starts with "[exit code: N]" -- 0 means success, ' +
         'anything else (including "timeout") means it failed; read that marker, do not guess success/failure from ' +
         'the output text alone. ALWAYS run the project\'s build/test/lint command after making changes and check ' +
@@ -99,6 +102,10 @@ export const RUCHE_CODE_TOOL_DEFINITIONS = [
         type: 'object',
         properties: {
           command: { type: 'string' },
+          allow_network: {
+            type: 'boolean',
+            description: 'Only matters when commands run isolated: gives this one internet access, e.g. to install a package. The person is asked first.'
+          },
           cwd: { type: 'string', description: 'Working directory. Defaults to the project directory given in your task.' },
           timeout_ms: { type: 'number', description: 'Defaults to 120000 (2 min), capped at 600000 (10 min) -- raise it for a slow install/build.' },
           secrets: {
@@ -126,11 +133,13 @@ export const RUCHE_CODE_TOOL_DEFINITIONS = [
         "package you're not sure about). Since the mount is read-only, anything the command needs to persist must " +
         "be reported in its own output -- it cannot write back to the real project. Requires Docker Desktop to be " +
         "running; refuses clearly if it isn't, so you can fall back to code_run_command for anything you've judged " +
-        "genuinely safe.",
+        'genuinely safe. The container has no network access and .env files appear empty in it, unless allow_network ' +
+        'is set for the network (the person is then asked to agree first).',
       parameters: {
         type: 'object',
         properties: {
           command: { type: 'string' },
+          allow_network: { type: 'boolean', description: 'Gives the container internet access, e.g. to install a package. Defaults to false.' },
           project_path: { type: 'string', description: 'Real project directory to mount read-only into the container. Defaults to the project directory given in your task.' },
           image: { type: 'string', description: 'Docker image to run the command in, e.g. "python:3.12", "golang:1.22". Defaults to "node:20".' },
           timeout_ms: { type: 'number', description: 'Defaults to 120000 (2 min), capped at 600000 (10 min).' }

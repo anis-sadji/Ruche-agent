@@ -4,6 +4,7 @@ import { execFile } from 'child_process';
 import fs from 'fs/promises';
 import path from 'path';
 import os from 'os';
+import { loadTransformers } from '../agent/local-models';
 
 export const router = express.Router();
 
@@ -45,8 +46,7 @@ let transcriberPromise: Promise<unknown> | null = null;
 async function getTranscriber() {
   if (!transcriberPromise) {
     transcriberPromise = (async () => {
-      // @ts-ignore -- not installed by the light install, see scripts/install-light.js
-      const { pipeline } = await import('@huggingface/transformers');
+      const { pipeline } = await loadTransformers();
       return pipeline('automatic-speech-recognition', 'Xenova/whisper-base', { dtype: 'q8' });
     })();
   }

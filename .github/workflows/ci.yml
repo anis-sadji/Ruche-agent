@@ -8,7 +8,11 @@ on:
 
 jobs:
   backend-checks:
-    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
     defaults:
       run:
         working-directory: backend-node
@@ -19,25 +23,29 @@ jobs:
           node-version: 22
           cache: npm
           cache-dependency-path: backend-node/package-lock.json
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install openpyxl python-docx docxtpl python-pptx formulas reportlab pandas lxml pypdf
       - run: npm ci
       - run: npx tsc --noEmit
       - run: npm test
 
   light-install:
-    runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: backend-node
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - run: npm run install:light
       - name: The app starts without the optional AI packages and serves its interface
         run: |
-          npm run app > app.log 2>&1 &
-          for i in $(seq 1 180); do
+          ./start-ruche-agent.sh > app.log 2>&1 &
+          for i in $(seq 1 400); do
             curl -sf http://127.0.0.1:3010/health && break
             sleep 1
           done

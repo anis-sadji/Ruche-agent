@@ -1,65 +1,133 @@
 <script lang="ts">
 	import { _ } from 'svelte-i18n';
 	import { onMount } from 'svelte';
-	import { getSettings, saveSettings } from '$lib/api/settings';
+	import { getDockerState, getSettings, saveSettings } from '$lib/api/settings';
 	import { displaySuccessToast, displayErrorToast } from '$lib/toast.svelte';
 	import Switch from '$lib/components/Switch.svelte';
 
+	type ToggleKey = 'confirm_sensitive_actions' | 'confirmation_mode' | 'isolate_commands';
+	const TOGGLES: { key: ToggleKey; label: string; hint: string }[] = [
+		{
+			key: 'confirm_sensitive_actions',
+			label: 'SETTINGS$CONFIRM_SENSITIVE',
+			hint: 'SETTINGS$CONFIRM_SENSITIVE_TOOLTIP'
+		},
+		{
+			key: 'confirmation_mode',
+			label: 'SETTINGS$CONFIRMATION_MODE',
+			hint: 'SETTINGS$CONFIRMATION_MODE_TOOLTIP'
+		},
+		{
+			key: 'isolate_commands',
+			label: 'SETTINGS$ISOLATE_COMMANDS',
+			hint: 'SETTINGS$ISOLATE_COMMANDS_TOOLTIP'
+		}
+	];
+
 	let loading = $state(true);
-	let saving = $state(false);
-	let confirmationMode = $state(false);
-	let savedValue = false;
+	let values = $state<Record<ToggleKey, boolean>>({
+		confirm_sensitive_actions: true,
+		confirmation_mode: false,
+		isolate_commands: false
+	});
+	let dockerReady = $state(true);
+	let alwaysAllowed = $state<string[]>([]);
 
 	onMount(async () => {
 		try {
 			const settings = await getSettings();
-			// Flat top-level key on the Node backend (see
-			// backend-node/settings/routes.ts + conversations/manager.ts, which
-			// reads this exact key to decide whether to pause on tool calls).
-			// The Node backend's settings store is flat key-value TEXT (SQLite),
-			// so a saved boolean round-trips as the string "true"/"false" on
-			// read even though the type says boolean -- check both forms.
-			const raw = settings.confirmation_mode as boolean | string | undefined;
-			confirmationMode = savedValue = raw === true || raw === 'true';
+			// The Node backend stores settings as text, so a boolean can come
+			// back as the string "true"/"false" -- check both forms.
+			const isOn = (raw: unknown) => raw === true || raw === 'true';
+			values = {
+				confirm_sensitive_actions: isOn(settings.confirm_sensitive_actions ?? true),
+				confirmation_mode: isOn(settings.confirmation_mode),
+				isolate_commands: isOn(settings.isolate_commands)
+			};
+			if (values.isolate_commands) void checkDocker();
+			try {
+				alwaysAllowed = JSON.parse(settings.always_allowed_tools ?? '[]');
+			} catch {
+				alwaysAllowed = [];
+			}
 		} finally {
 			loading = false;
 		}
 	});
 
-	async function handleToggle(value: boolean) {
-		confirmationMode = value;
-		saving = true;
+	async function save(change: Parameters<typeof saveSettings>[0], undo: () => void) {
 		try {
-			await saveSettings({ confirmation_mode: value });
-			savedValue = value;
+			await saveSettings(change);
 			displaySuccessToast($_('SETTINGS$SAVED'));
 		} catch {
-			confirmationMode = savedValue;
+			undo();
 			displayErrorToast($_('ERROR$GENERIC'));
-		} finally {
-			saving = false;
 		}
+	}
+
+	async function checkDocker() {
+		dockerReady = await getDockerState().then(
+			({ state }) => state === 'ready',
+			() => true
+		);
+	}
+
+	function handleToggle(key: ToggleKey, value: boolean) {
+		if (key === 'isolate_commands' && value) void checkDocker();
+		const previous = values[key];
+		values[key] = value;
+		return save({ [key]: value }, () => (values[key] = previous));
+	}
+
+	function removeAlwaysAllowed(tool: string) {
+		const previous = alwaysAllowed;
+		alwaysAllowed = alwaysAllowed.filter((name) => name !== tool);
+		return save({ always_allowed_tools: JSON.stringify(alwaysAllowed) }, () => (alwaysAllowed = previous));
 	}
 </script>
 
-<div class="mx-auto flex h-full max-w-xl flex-col p-8">
+<div class="mx-auto flex h-full max-w-xl flex-col gap-4 p-8">
 	{#if !loading}
-		<h1 class="mb-6 text-xl font-semibold">{$_('SETTINGS$NAV_VERIFICATION')}</h1>
-		<div
-			class="flex items-center justify-between rounded-xl border p-4"
-			style="border-color: var(--color-border); background-color: var(--color-card);"
-		>
-			<div class="flex flex-col gap-1 pr-4">
-				<span class="text-sm font-medium">{$_('SETTINGS$CONFIRMATION_MODE')}</span>
-				<span class="text-xs" style="color: var(--color-muted-foreground);">
-					{$_('SETTINGS$CONFIRMATION_MODE_TOOLTIP')}
-				</span>
+		<h1 class="mb-2 text-xl font-semibold">{$_('SETTINGS$NAV_VERIFICATION')}</h1>
+		{#each TOGGLES as toggle (toggle.key)}
+			<div
+				class="flex items-center justify-between rounded-xl border p-4"
+				style="border-color: var(--color-border); background-color: var(--color-card);"
+			>
+				<div class="flex flex-col gap-1 pr-4">
+					<span class="text-sm font-medium">{$_(toggle.label)}</span>
+					<span class="text-xs" style="color: var(--color-muted-foreground);">{$_(toggle.hint)}</span>
+					{#if toggle.key === 'isolate_commands' && values.isolate_commands && !dockerReady}
+						<span class="text-xs font-medium" role="status">{$_('SETTINGS$ISOLATE_COMMANDS_NO_DOCKER')}</span>
+					{/if}
+				</div>
+				<Switch
+					checked={values[toggle.key]}
+					onchange={(value: boolean) => handleToggle(toggle.key, value)}
+					label={$_(toggle.label)}
+				/>
 			</div>
-			<Switch
-				checked={confirmationMode}
-				onchange={handleToggle}
-				label={$_('SETTINGS$CONFIRMATION_MODE')}
-			/>
-		</div>
+		{/each}
+		{#if alwaysAllowed.length > 0}
+			<div
+				class="flex flex-col gap-2 rounded-xl border p-4"
+				style="border-color: var(--color-border); background-color: var(--color-card);"
+			>
+				<span class="text-sm font-medium">{$_('SETTINGS$ALWAYS_ALLOWED')}</span>
+				{#each alwaysAllowed as tool (tool)}
+					<div class="flex items-center justify-between gap-2 text-xs">
+						<span class="min-w-0 font-mono break-words">{tool}</span>
+						<button
+							type="button"
+							onclick={() => removeAlwaysAllowed(tool)}
+							class="interactive-surface rounded-lg border px-3 py-1.5 font-medium"
+							style="border-color: var(--color-border); color: var(--color-foreground);"
+						>
+							{$_('SETTINGS$ALWAYS_ALLOWED_REMOVE')}
+						</button>
+					</div>
+				{/each}
+			</div>
+		{/if}
 	{/if}
 </div>

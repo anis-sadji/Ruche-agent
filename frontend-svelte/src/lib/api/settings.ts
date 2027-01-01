@@ -19,6 +19,10 @@ export type Settings = {
 	accent_color_dark: string | null;
 	accent_color_light: string | null;
 	confirmation_mode: boolean;
+	confirm_sensitive_actions: boolean;
+	isolate_commands?: boolean;
+	// JSON list of tool names.
+	always_allowed_tools: string;
 	registered_marketplaces?: MarketplaceRegistration[];
 	inherited_marketplaces?: MarketplaceRegistration[];
 	user_consents_to_analytics?: boolean | null;
@@ -32,6 +36,10 @@ export type SettingsUpdate = Partial<Settings> & Record<string, unknown>;
 
 export function getSettings() {
 	return api.get<Settings>('/api/settings');
+}
+
+export function getDockerState() {
+	return api.get<{ state: 'ready' | 'stopped' | 'missing' }>('/api/settings/docker');
 }
 
 export function saveSettings(update: SettingsUpdate) {

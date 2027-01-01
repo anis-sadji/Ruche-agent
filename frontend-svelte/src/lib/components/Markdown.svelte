@@ -384,7 +384,9 @@
 			codeEl.title = label;
 			codeEl.setAttribute('aria-label', label);
 			const handleOpen = () => {
-				openFile(conversationId!, value).catch(() => displayErrorToast($_('ERROR$GENERIC')));
+				openFile(conversationId!, value).catch((e) =>
+					displayErrorToast($_(e?.status === 403 ? 'ERROR$FILE_CAN_RUN' : 'ERROR$GENERIC'))
+				);
 			};
 			codeEl.onclick = handleOpen;
 			codeEl.onkeydown = (e) => {

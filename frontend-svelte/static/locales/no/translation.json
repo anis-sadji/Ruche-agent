@@ -43,7 +43,6 @@
   "SETTINGS$LANGUAGE": "Språk",
   "ANALYTICS$SEND_ANONYMOUS_DATA": "Send anonyme bruksdata",
   "SETTINGS$SAVING": "Lagrer...",
-  "SETTINGS$SAVE_CHANGES": "Lagre endringer",
   "SETTINGS$NAV_APPLICATION": "Applikasjon",
   "SETTINGS$NAV_SECRETS": "Hemmeligheter",
   "SETTINGS$NAV_LLM": "LLM",
@@ -236,7 +235,7 @@
   "BUTTON$ACCEPT": "Godta",
   "BUTTON$REJECT": "Avvis",
   "CONVERSATION$MODE_AUTO": "Auto",
-  "CONVERSATION$MODE_AUTO_HINT": "Agenten handler på egen hånd, ingen bekreftelse nødvendig.",
+  "CONVERSATION$MODE_AUTO_HINT": "Agenten handler på egen hånd og spør bare før sensitive handlinger.",
   "CONVERSATION$MODE_PLAN": "Plan",
   "CONVERSATION$MODE_PLAN_HINT": "Agenten beskriver bare hva den ville gjort -- den kan ikke utføre noen handling.",
   "CONVERSATION$MODE_MODIFICATION": "Endring",
@@ -284,5 +283,14 @@
   "AUTH_WINDOW$SUCCESS_TITLE": "{provider}: Autentisering vellykket ✅",
   "AUTH_WINDOW$SUCCESS_CLOSING": "Dette vinduet lukkes automatisk...",
   "AUTH_WINDOW$ERROR_TITLE": "{provider}-feil ❌",
-  "AUTH_WINDOW$ERROR_CLOSE_MANUALLY": "Du kan lukke denne fanen."
+  "AUTH_WINDOW$ERROR_CLOSE_MANUALLY": "Du kan lukke denne fanen.",
+  "BUTTON$ALWAYS_ALLOW": "Tillat alltid",
+  "SETTINGS$CONFIRM_SENSITIVE": "Spør før sensitive handlinger",
+  "SETTINGS$CONFIRM_SENSITIVE_TOOLTIP": "Venter på din godkjenning før en uvanlig kommando kjøres, en melding sendes eller noe slettes. Vanlige kommandoer i prosjektet kjøres uten å spørre.",
+  "SETTINGS$ALWAYS_ALLOWED": "Handlinger som alltid er tillatt",
+  "SETTINGS$ALWAYS_ALLOWED_REMOVE": "Spør igjen",
+  "ERROR$FILE_CAN_RUN": "Denne filen kan starte et program eller ligger på nettverket. Åpne den fra mappen hvis du stoler på den.",
+  "SETTINGS$ISOLATE_COMMANDS": "Isoler kommandoer i Docker",
+  "SETTINGS$ISOLATE_COMMANDS_TOOLTIP": "Agentenes kommandoer kjører i en container som bare ser prosjektmappen, uten internett. Krever Docker Desktop.",
+  "SETTINGS$ISOLATE_COMMANDS_NO_DOCKER": "Docker kjører ikke: kommandoer avvises til du starter det."
 }

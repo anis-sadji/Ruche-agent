@@ -6,6 +6,8 @@ export interface PromptInjectionCheck {
 export interface PromptInjectionTaintState {
   suspected: boolean;
   signals: string[];
+  // Content written by someone else was read, suspicious or not.
+  readFromOutside?: boolean;
 }
 
 export interface WrappedUntrustedResult {
@@ -110,6 +112,13 @@ const HIGH_IMPACT_TOOLS = new Set([
   'edit_powerpoint_slide',
   'remove_powerpoint_slide',
   'delete_excel_sheet',
+  'rename_excel_sheet',
+  'add_excel_chart',
+  'add_excel_conditional_formatting',
+  'add_excel_power_query',
+  'format_excel',
+  'format_word',
+  'format_powerpoint',
   // Outbound messaging, calendar, and active browser mutations
   'email_send',
   'calendar_create_event',
@@ -120,6 +129,7 @@ const HIGH_IMPACT_TOOLS = new Set([
   'web_press_key',
   'web_execute_js',
   'web_upload_file',
+  'web_download_file',
   // Windows desktop control
   'open_application',
   'desktop_launch_app',
@@ -136,7 +146,13 @@ const HIGH_IMPACT_TOOLS = new Set([
   'update_app_setting',
   'manage_skill',
   'toggle_skill',
+  'db_connect',
   'db_query',
+  'kb_remove_indexed',
+  'manage_memory',
+  'undo_last_change',
+  'set_conversation_mode',
+  'switch_conversation_model',
   'authenticate_provider',
   'telegram_login',
   'telegram_submit_code'
@@ -196,6 +212,12 @@ export function recordTurnTaint(state: PromptInjectionTaintState, signals: strin
 
 export function isUntrustedContentTool(toolName: string, isMcp: boolean): boolean {
   return isMcp || UNTRUSTED_CONTENT_TOOLS.has(toolName);
+}
+
+// Unlike a file of the project, anyone can write these.
+export function readsFromOutside(toolName: string, isMcp: boolean): boolean {
+  if (isMcp || isExternalContentSubagent(toolName)) return true;
+  return UNTRUSTED_CONTENT_TOOLS.has(toolName) && /^(?:web|search|email|scrape|research|seo|pricing|telegram|discord)_/.test(toolName);
 }
 
 export function isExternalContentSubagent(toolName: string): boolean {

@@ -1,11 +1,11 @@
+import os from 'os';
+import { isWindows, runPython } from '../../platform';
 import fs from 'fs/promises';
 import path from 'path';
-import { exec } from 'child_process';
-import util from 'util';
 import { resolveInWorkspace } from '../../tools';
+import { pyStr } from '../../python-literal';
 
-const execAsync = util.promisify(exec);
-const PY_EXEC_OPTS = { maxBuffer: 10 * 1024 * 1024, env: { ...process.env, PYTHONIOENCODING: 'utf-8' }, timeout: 30_000 };
+const PY_EXEC_OPTS = { maxBuffer: 10 * 1024 * 1024, timeout: 30_000 };
 
 function errText(e: unknown): string {
   return e instanceof Error ? e.message : String(e);
@@ -81,10 +81,11 @@ def resolve_control(win, target):
 `;
 
 async function runPyScript(script: string, tag: string): Promise<{ ok: true; data: unknown } | { ok: false; error: string }> {
-  const scriptPath = path.join(process.env.TEMP || process.env.TMP || '.', `_desktop_${tag}_${Date.now()}_${Math.random().toString(36).slice(2)}.py`);
+  if (!isWindows) return { ok: false, error: 'Desktop control only works on Windows.' };
+  const scriptPath = path.join(os.tmpdir(), `_desktop_${tag}_${Date.now()}_${Math.random().toString(36).slice(2)}.py`);
   await fs.writeFile(scriptPath, script, 'utf8');
   try {
-    const { stdout } = await execAsync(`python "${scriptPath}"`, PY_EXEC_OPTS);
+    const { stdout } = await runPython(scriptPath, PY_EXEC_OPTS);
     const lastLine = stdout
       .trim()
       .split('\n')
@@ -105,9 +106,6 @@ async function runPyScript(script: string, tag: string): Promise<{ ok: true; dat
   }
 }
 
-function pyStr(s: string): string {
-  return `r'''${s.replace(/'''/g, "' ''")}'''`;
-}
 
 async function toolLaunchApp(args: Record<string, unknown>): Promise<string> {
   const command = typeof args.command === 'string' ? args.command.trim() : '';

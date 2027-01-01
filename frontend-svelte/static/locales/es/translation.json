@@ -43,7 +43,6 @@
   "SETTINGS$LANGUAGE": "Idioma",
   "ANALYTICS$SEND_ANONYMOUS_DATA": "Enviar datos de uso anónimos",
   "SETTINGS$SAVING": "Guardando...",
-  "SETTINGS$SAVE_CHANGES": "Guardar cambios",
   "SETTINGS$NAV_APPLICATION": "Aplicación",
   "SETTINGS$NAV_SECRETS": "Secretos",
   "SETTINGS$NAV_LLM": "LLM",
@@ -236,7 +235,7 @@
   "BUTTON$ACCEPT": "Aceptar",
   "BUTTON$REJECT": "Rechazar",
   "CONVERSATION$MODE_AUTO": "Auto",
-  "CONVERSATION$MODE_AUTO_HINT": "El agente actúa por su cuenta, sin necesidad de confirmación.",
+  "CONVERSATION$MODE_AUTO_HINT": "El agente actúa por su cuenta y solo pide tu acuerdo antes de las acciones sensibles.",
   "CONVERSATION$MODE_PLAN": "Plan",
   "CONVERSATION$MODE_PLAN_HINT": "El agente solo describe lo que haría -- no puede ejecutar ninguna acción.",
   "CONVERSATION$MODE_MODIFICATION": "Modificación",
@@ -284,5 +283,14 @@
   "AUTH_WINDOW$SUCCESS_TITLE": "{provider}: Autenticación exitosa ✅",
   "AUTH_WINDOW$SUCCESS_CLOSING": "Esta ventana se cerrará automáticamente...",
   "AUTH_WINDOW$ERROR_TITLE": "Error de {provider} ❌",
-  "AUTH_WINDOW$ERROR_CLOSE_MANUALLY": "Puede cerrar esta pestaña."
+  "AUTH_WINDOW$ERROR_CLOSE_MANUALLY": "Puede cerrar esta pestaña.",
+  "BUTTON$ALWAYS_ALLOW": "Permitir siempre",
+  "SETTINGS$CONFIRM_SENSITIVE": "Preguntar antes de acciones sensibles",
+  "SETTINGS$CONFIRM_SENSITIVE_TOOLTIP": "Espera su aprobación antes de ejecutar un comando poco habitual, enviar un mensaje o eliminar algo. Los comandos habituales dentro del proyecto se ejecutan sin preguntar.",
+  "SETTINGS$ALWAYS_ALLOWED": "Acciones siempre permitidas",
+  "SETTINGS$ALWAYS_ALLOWED_REMOVE": "Volver a preguntar",
+  "ERROR$FILE_CAN_RUN": "Este archivo puede ejecutar un programa o está en la red. Ábralo desde su carpeta si confía en él.",
+  "SETTINGS$ISOLATE_COMMANDS": "Aislar los comandos en Docker",
+  "SETTINGS$ISOLATE_COMMANDS_TOOLTIP": "Los comandos de los agentes se ejecutan en un contenedor que solo ve la carpeta del proyecto, sin Internet. Requiere Docker Desktop.",
+  "SETTINGS$ISOLATE_COMMANDS_NO_DOCKER": "Docker no está en marcha: los comandos se rechazarán hasta que lo inicie."
 }

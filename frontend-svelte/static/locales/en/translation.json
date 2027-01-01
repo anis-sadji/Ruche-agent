@@ -45,7 +45,6 @@
   "SETTINGS$LANGUAGE": "Language",
   "ANALYTICS$SEND_ANONYMOUS_DATA": "Send anonymous usage data",
   "SETTINGS$SAVING": "Saving...",
-  "SETTINGS$SAVE_CHANGES": "Save Changes",
   "SETTINGS$NAV_APPLICATION": "Application",
   "SETTINGS$NAV_SECRETS": "Secrets",
   "SETTINGS$NAV_LLM": "LLM",
@@ -167,7 +166,7 @@
   "BUTTON$ACCEPT": "Accept",
   "BUTTON$REJECT": "Reject",
   "CONVERSATION$MODE_AUTO": "Auto",
-  "CONVERSATION$MODE_AUTO_HINT": "The agent acts on its own, no confirmation needed.",
+  "CONVERSATION$MODE_AUTO_HINT": "The agent acts on its own and only asks before sensitive actions.",
   "CONVERSATION$MODE_PLAN": "Plan",
   "CONVERSATION$MODE_PLAN_HINT": "The agent only describes what it would do: it cannot run any action.",
   "CONVERSATION$MODE_MODIFICATION": "Modification",
@@ -284,5 +283,14 @@
   "AUTH_WINDOW$SUCCESS_TITLE": "{provider}: Authentication successful ✅",
   "AUTH_WINDOW$SUCCESS_CLOSING": "This window will close automatically...",
   "AUTH_WINDOW$ERROR_TITLE": "{provider} error ❌",
-  "AUTH_WINDOW$ERROR_CLOSE_MANUALLY": "You can close this tab."
+  "AUTH_WINDOW$ERROR_CLOSE_MANUALLY": "You can close this tab.",
+  "BUTTON$ALWAYS_ALLOW": "Always allow",
+  "SETTINGS$CONFIRM_SENSITIVE": "Ask before sensitive actions",
+  "SETTINGS$CONFIRM_SENSITIVE_TOOLTIP": "Waits for your approval before running an unusual command, sending a message or deleting something. Everyday commands inside the project run without asking.",
+  "SETTINGS$ALWAYS_ALLOWED": "Always allowed actions",
+  "SETTINGS$ALWAYS_ALLOWED_REMOVE": "Ask again",
+  "ERROR$FILE_CAN_RUN": "This file can run a program or is on the network. Open it from its folder if you trust it.",
+  "SETTINGS$ISOLATE_COMMANDS": "Isolate commands in Docker",
+  "SETTINGS$ISOLATE_COMMANDS_TOOLTIP": "Agents' commands run in a container that only sees the project folder, with no internet access. Requires Docker Desktop.",
+  "SETTINGS$ISOLATE_COMMANDS_NO_DOCKER": "Docker is not running: commands will be refused until you start it."
 }

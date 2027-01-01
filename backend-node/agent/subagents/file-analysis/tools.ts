@@ -1,13 +1,13 @@
+import { runPython } from '../../platform';
 import fs from 'fs/promises';
 import fsSync from 'fs';
 import path from 'path';
-import { exec } from 'child_process';
-import util from 'util';
+import { pandasQueryProblem } from '../../pandas-query';
+import { pyOptStr, pyStr } from '../../python-literal';
 
-const execAsync = util.promisify(exec);
-const PY_EXEC_OPTS = { maxBuffer: 40 * 1024 * 1024, env: { ...process.env, PYTHONIOENCODING: 'utf-8' } };
+const PY_EXEC_OPTS = { maxBuffer: 40 * 1024 * 1024 };
 
-// Same pattern as seo/scraping/pricing tools.ts -- a rejected execAsync only
+// Same pattern as seo/scraping/pricing tools.ts -- a rejected runPython only
 // puts the real Python traceback on the error object's own stdout/stderr,
 // e.message is just "Command failed: python ...".
 function formatExecError(e: unknown): string {
@@ -20,7 +20,7 @@ async function runPyScript(script: string, workspaceDir: string, tag: string): P
   const scriptPath = path.join(workspaceDir, `_fileanalysis_${tag}_${Date.now()}_${Math.random().toString(36).slice(2)}.py`);
   await fs.writeFile(scriptPath, script, 'utf8');
   try {
-    const { stdout } = await execAsync(`python "${scriptPath}"`, PY_EXEC_OPTS);
+    const { stdout } = await runPython(scriptPath, PY_EXEC_OPTS);
     const lastLine = stdout.trim().split('\n').filter((l) => l.trim()).pop();
     if (!lastLine) return { ok: false, error: 'The script produced no output.' };
     try {
@@ -35,13 +35,7 @@ async function runPyScript(script: string, workspaceDir: string, tag: string): P
   }
 }
 
-function pyStr(s: string): string {
-  return `r'''${s.replace(/'''/g, "' ''")}'''`;
-}
 
-function pyOptStr(s: string | undefined): string {
-  return s === undefined ? 'None' : pyStr(s);
-}
 
 function resolveInputPath(rawPath: string, workspaceDir: string): string {
   return path.isAbsolute(rawPath) ? rawPath : path.join(workspaceDir, rawPath);
@@ -277,6 +271,8 @@ async function toolFilterFileData(args: Record<string, unknown>, workspaceDir: s
   const limit = typeof args.limit === 'number' && args.limit > 0 ? Math.min(args.limit, 200) : 50;
   if (!rawPath) return 'Refused: path is empty.';
   if (!query) return 'Refused: query is empty.';
+  const problem = pandasQueryProblem(query);
+  if (problem) return `Refused: invalid filter expression -- ${problem}. Example: amount > 100 and category == "food".`;
   const filePath = resolveInputPath(rawPath, workspaceDir);
   if (!fsSync.existsSync(filePath)) return `Error: file not found -- ${filePath}`;
   const script = `${PY_LOADER_HELPER}

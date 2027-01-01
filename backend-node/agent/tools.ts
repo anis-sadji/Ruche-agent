@@ -19,6 +19,9 @@ import { db } from '../db';
 import { getBundledSkills } from './bundled-skills';
 import { addMemoryEntry, listMemoryEntries, replaceMemoryEntry, removeMemoryEntry, type MemoryKind } from './memory-store';
 import { scrubSecrets } from './secret-scrub';
+import { isWindows, openOnUnix, pythonCommand, screenshotOnUnix, SHELL_NAME, shellInvocation } from './platform';
+import { pyStr } from './python-literal';
+import { isIsolationOn, runIsolatedCommand } from './sandbox';
 import { DATA_DIR } from '../data-dir';
 import { BACKEND_DIR } from '../app-paths';
 import { OFFICE_APP_TOOL_NAMES } from './subagents/office';
@@ -426,11 +429,15 @@ export const TOOL_DEFINITIONS: ToolDef[] = [
     type: 'function',
     function: {
       name: 'execute_command',
-      description: 'Run a shell command (PowerShell) in the conversation workspace and return its output.',
+      description: `Run a shell command (${SHELL_NAME}) in the conversation workspace and return its output.`,
       parameters: {
         type: 'object',
         properties: {
           command: { type: 'string', description: 'The command to run.' },
+          allow_network: {
+            type: 'boolean',
+            description: 'Only matters when commands run isolated: gives this one internet access, e.g. to install a package. The person is asked first.'
+          },
           secrets: {
             type: 'array',
             items: { type: 'string' },
@@ -683,10 +690,6 @@ function parseDuckDuckGoHtml(html: string): string[] {
   return results;
 }
 
-function pyRawStr(s: string): string {
-  return `r'''${s.replace(/'''/g, "' ''")}'''`;
-}
-
 // Fetches DuckDuckGo's results page with a REAL headless browser (Crawl4AI
 // -- same engine already proven reliable for research_fetch_page/Scraping/
 // Pricing/SEO this session) instead of a bare HTTP request. Root-caused
@@ -709,7 +712,7 @@ from urllib.parse import urlencode
 from crawl4ai import AsyncWebCrawler, BrowserConfig, CrawlerRunConfig, CacheMode
 
 async def main():
-    url = "https://html.duckduckgo.com/html/?" + urlencode({"q": ${pyRawStr(query)}})
+    url = "https://html.duckduckgo.com/html/?" + urlencode({"q": ${pyStr(query)}})
     try:
         async with AsyncWebCrawler(config=BrowserConfig(headless=True, verbose=False)) as crawler:
             result = await crawler.arun(url=url, config=CrawlerRunConfig(cache_mode=CacheMode.BYPASS, page_timeout=20000, verbose=False))
@@ -724,7 +727,7 @@ asyncio.run(main())
 `;
     await fs.writeFile(scriptPath, script, 'utf8');
     const stdout = await new Promise<string>((resolve, reject) => {
-      execFile('python', [scriptPath], { timeout: 30_000, maxBuffer: 20 * 1024 * 1024 }, (error, out, stderr) => {
+      execFile(pythonCommand(), [scriptPath], { timeout: 30_000, maxBuffer: 20 * 1024 * 1024 }, (error, out, stderr) => {
         if (error) {
           reject(new Error(stderr.trim() || error.message));
           return;
@@ -908,7 +911,8 @@ function resolveChartPath(workspaceDir: string, targetPath: string): string {
 // value, unlike execute_command where the whole command is the model's own
 // free-form string by design.
 export function escapePowerShellSingleQuoted(value: string): string {
-  return value.replace(/'/g, "''");
+  // PowerShell also ends a '...' string on the curly quotes.
+  return value.replace(/['\u2018\u2019\u201A\u201B]/g, '$&$&');
 }
 
 async function listDirectory(workspaceDir: string, targetPath: string): Promise<string> {
@@ -1054,19 +1058,18 @@ const MAX_OCR_PDF_PAGES = 10;
 async function rasterizePdfPages(filePath: string, maxPages: number): Promise<string[]> {
   const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'projet-y-ocr-'));
   const scriptPath = path.join(tmpDir, 'rasterize.py');
-  const outDir = tmpDir.replace(/\\/g, '\\\\');
   const pyScript = `
 import sys
 import pymupdf
 
 def main():
     try:
-        doc = pymupdf.open(r'${filePath}')
+        doc = pymupdf.open(${pyStr(filePath)})
         page_count = min(len(doc), ${maxPages})
         matrix = pymupdf.Matrix(3, 3)
         for i in range(page_count):
             pix = doc[i].get_pixmap(matrix=matrix)
-            out_path = '${outDir}' + '\\\\page-' + str(i) + '.png'
+            out_path = ${pyStr(tmpDir)} + '\\\\page-' + str(i) + '.png'
             pix.save(out_path)
             print(out_path)
         doc.close()
@@ -1080,7 +1083,7 @@ if __name__ == '__main__':
   await fs.writeFile(scriptPath, pyScript, 'utf8');
   try {
     const stdout = await new Promise<string>((resolve, reject) => {
-      execFile('python', [scriptPath], { timeout: 60_000 }, (error, out, stderr) => {
+      execFile(pythonCommand(), [scriptPath], { timeout: 60_000 }, (error, out, stderr) => {
         if (error) {
           reject(new Error(stderr.trim() || error.message));
           return;
@@ -1208,6 +1211,19 @@ async function readZipEntry(buffer: Buffer, innerPath: string): Promise<string> 
   return extractTextFromBuffer(entry.getData(), innerExt, path.basename(innerPath));
 }
 
+// Windows refuses to write onto a hidden file, and the previous backup is
+// hidden: copy next to it, then swap, which is allowed.
+async function replaceBackup(filePath: string, backupPath: string): Promise<void> {
+  const fresh = `${backupPath}.tmp`;
+  try {
+    await fs.copyFile(filePath, fresh);
+    await fs.rename(fresh, backupPath);
+  } catch (error) {
+    await fs.rm(fresh, { force: true }).catch(() => {});
+    throw error;
+  }
+}
+
 // Modifying one part of a ZIP-family archive in place -- everything else in
 // the archive (every other entry, including binary parts) is carried over
 // byte-identical, only the named entry's content changes. A ".bak" copy of
@@ -1218,7 +1234,7 @@ async function readZipEntry(buffer: Buffer, innerPath: string): Promise<string> 
 // back over the original) rather than a single mistaken edit being final.
 async function writeZipEntry(archivePath: string, innerPath: string, content: string): Promise<string> {
   const original = await fs.readFile(archivePath);
-  await fs.writeFile(`${archivePath}.bak`, original);
+  await replaceBackup(archivePath, `${archivePath}.bak`);
   await hideFileFromUser(`${archivePath}.bak`);
 
   const zip = new AdmZip(original);
@@ -1360,7 +1376,7 @@ export async function checkpointExistingFile(filePath: string): Promise<{ existe
     let backupSucceeded = true;
     for (let attempt = 1; ; attempt++) {
       try {
-        await fs.copyFile(filePath, backupPath);
+        await replaceBackup(filePath, backupPath);
         break;
       } catch (e) {
         const code = (e as NodeJS.ErrnoException).code;
@@ -1414,6 +1430,7 @@ export function undoCheckpointNote(existed: boolean, backupPath: string | null):
 // was actually requested, so errors are swallowed, same "degrade, don't
 // crash" choice as icon rendering elsewhere in this file.
 async function hideFileFromUser(filePath: string): Promise<void> {
+  if (!isWindows) return;
   try {
     await runPowerShellOk(`attrib +h '${escapePowerShellSingleQuoted(filePath)}'`);
   } catch {
@@ -2140,6 +2157,7 @@ export async function runPowerShellOk(command: string, abortSignal?: AbortSignal
 }
 
 export async function openApplication(target: string, abortSignal?: AbortSignal): Promise<string> {
+  if (!isWindows) return openOnUnix(target, abortSignal);
   const escaped = escapePowerShellSingleQuoted(target);
   const directError = await runPowerShellOk(`Start-Process -FilePath '${escaped}'`, abortSignal);
   if (directError === null) return `Opened "${target}".`;
@@ -2199,6 +2217,10 @@ export async function openApplication(target: string, abortSignal?: AbortSignal)
 
 async function takeScreenshot(workspaceDir: string, abortSignal?: AbortSignal): Promise<string> {
   const filePath = path.join(workspaceDir, `screenshot-${Date.now()}.png`);
+  if (!isWindows) {
+    const problem = await screenshotOnUnix(filePath, abortSignal);
+    return problem === null ? `Screenshot saved to ${filePath}` : `Failed to take screenshot: ${problem}`;
+  }
   const script = [
     'Add-Type -AssemblyName System.Windows.Forms',
     'Add-Type -AssemblyName System.Drawing',
@@ -2633,10 +2655,17 @@ export async function runTool(
       const popupWarning = guiPopupWarning(command);
       if (popupWarning) return popupWarning;
       const { env, withheld } = buildCommandEnv(command, args.secrets, getSecretsEnv());
+      if (isIsolationOn()) {
+        return await runIsolatedCommand({
+          command, projectDir: workspaceDir, network: args.allow_network === true, timeoutMs: 60_000, env, signal: abortSignal,
+          secretNames: Object.keys(getSecretsEnv()).filter((name) => !withheld.includes(name))
+        });
+      }
+      const shell = shellInvocation(command);
       return await new Promise<string>((resolve, reject) => {
         execFile(
-          'powershell.exe',
-          ['-NoProfile', '-NonInteractive', '-Command', UTF8_PREAMBLE + command],
+          shell.file,
+          shell.args,
           {
             cwd: workspaceDir,
             timeout: 60_000,
@@ -2762,7 +2791,7 @@ export async function runTool(
       return await runScrapingAppTool(name, args, workspaceDir);
     }
     if (RUCHE_CODE_APP_TOOL_NAMES.includes(name)) {
-      return await runRucheCodeAppTool(name, args, workspaceDir);
+      return await runRucheCodeAppTool(name, args, workspaceDir, abortSignal);
     }
     if (DATABASE_APP_TOOL_NAMES.includes(name)) {
       return await runDatabaseAppTool(name, args, workspaceDir);

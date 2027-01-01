@@ -1,7 +1,7 @@
 // Generic, fully-local semantic search -- explicit request: replace the
 // hardcoded keyword-list matching used for skill triggering and tool
 // relevance filtering with real embeddings, WITHOUT sending anything
-// to a cloud embedding API. @xenova/transformers runs a small model
+// to a cloud embedding API. @huggingface/transformers runs a small model
 // entirely in-process via ONNX Runtime, downloaded once on first use --
 // no network call at inference time, no data leaves the machine, which is
 // the whole point given the earlier "on ne veut pas que les infos bougent
@@ -10,7 +10,7 @@
 // Cache location: backend-node/embedding (explicit request, moved back
 // in-project from DATA_DIR -- note the tradeoff this reintroduces: the
 // library's own default is `./.cache` relative to itself, i.e. INSIDE
-// node_modules/@xenova/transformers, which a plain `npm install` DOES wipe
+// node_modules/@huggingface/transformers, which a plain `npm install` DOES wipe
 // (verified live), silently forcing the ~560MB bge-m3 re-download on the
 // next server start. This folder is a sibling of node_modules, not inside
 // it, so an `npm install` alone won't touch it -- but it's still inside the
@@ -54,9 +54,8 @@ const EMBEDDING_MODEL = 'Xenova/bge-m3';
 // at the scale this app actually has (hundreds to a few thousand items:
 // chart templates, skills, tool definitions), a dedicated vector database
 // would be pure overhead for zero real benefit.
-import path from 'path';
-import { BACKEND_DIR } from '../app-paths';
 import { db } from '../db';
+import { loadTransformers } from './local-models';
 
 db.exec(`
 CREATE TABLE IF NOT EXISTS vector_index (
@@ -81,10 +80,8 @@ let embedderPromise: Promise<any> | null = null;
 async function getEmbedder(): Promise<any> {
   if (!embedderPromise) {
     embedderPromise = (async () => {
-      // @ts-ignore -- not installed by the light install, see scripts/install-light.js
-      const { pipeline, env } = await import('@xenova/transformers');
-      env.cacheDir = path.join(BACKEND_DIR, 'embedding') + path.sep;
-      return pipeline('feature-extraction', EMBEDDING_MODEL);
+      const { pipeline } = await loadTransformers();
+      return pipeline('feature-extraction', EMBEDDING_MODEL, { dtype: 'q8' });
     })();
   }
   return embedderPromise;
@@ -94,7 +91,8 @@ async function getEmbedder(): Promise<any> {
 // cold load in the background instead of on the first real request.
 export function warmupEmbedder(): void {
   getEmbedder().catch((err) => {
-    console.error('[vector-search] embedder warmup failed:', err);
+    if ((err as { code?: string })?.code === 'MODULE_NOT_FOUND') console.log('Local search model not installed (light install): word search is used instead.');
+    else console.error('[vector-search] embedder warmup failed:', err);
   });
 }
 

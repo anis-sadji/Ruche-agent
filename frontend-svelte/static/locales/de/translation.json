@@ -43,7 +43,6 @@
   "SETTINGS$LANGUAGE": "Sprache",
   "ANALYTICS$SEND_ANONYMOUS_DATA": "Anonyme Nutzungsdaten senden",
   "SETTINGS$SAVING": "Speichern...",
-  "SETTINGS$SAVE_CHANGES": "Änderungen speichern",
   "SETTINGS$NAV_APPLICATION": "Anwendung",
   "SETTINGS$NAV_SECRETS": "Geheimnisse",
   "SETTINGS$NAV_LLM": "LLM",
@@ -236,7 +235,7 @@
   "BUTTON$ACCEPT": "Akzeptieren",
   "BUTTON$REJECT": "Ablehnen",
   "CONVERSATION$MODE_AUTO": "Auto",
-  "CONVERSATION$MODE_AUTO_HINT": "Der Agent handelt eigenständig, ohne dass eine Bestätigung nötig ist.",
+  "CONVERSATION$MODE_AUTO_HINT": "Der Agent handelt eigenständig und fragt nur vor sensiblen Aktionen nach.",
   "CONVERSATION$MODE_PLAN": "Plan",
   "CONVERSATION$MODE_PLAN_HINT": "Der Agent beschreibt nur, was er tun würde -- er kann keine Aktion ausführen.",
   "CONVERSATION$MODE_MODIFICATION": "Änderung",
@@ -284,5 +283,14 @@
   "AUTH_WINDOW$SUCCESS_TITLE": "{provider}: Authentifizierung erfolgreich ✅",
   "AUTH_WINDOW$SUCCESS_CLOSING": "Dieses Fenster wird automatisch geschlossen...",
   "AUTH_WINDOW$ERROR_TITLE": "{provider}-Fehler ❌",
-  "AUTH_WINDOW$ERROR_CLOSE_MANUALLY": "Sie können diesen Tab schließen."
+  "AUTH_WINDOW$ERROR_CLOSE_MANUALLY": "Sie können diesen Tab schließen.",
+  "BUTTON$ALWAYS_ALLOW": "Immer erlauben",
+  "SETTINGS$CONFIRM_SENSITIVE": "Vor sensiblen Aktionen fragen",
+  "SETTINGS$CONFIRM_SENSITIVE_TOOLTIP": "Wartet auf Ihre Zustimmung, bevor ein ungewöhnlicher Befehl ausgeführt, eine Nachricht gesendet oder etwas gelöscht wird. Alltägliche Befehle im Projekt laufen ohne Nachfrage.",
+  "SETTINGS$ALWAYS_ALLOWED": "Immer erlaubte Aktionen",
+  "SETTINGS$ALWAYS_ALLOWED_REMOVE": "Wieder fragen",
+  "ERROR$FILE_CAN_RUN": "Diese Datei kann ein Programm starten oder liegt im Netzwerk. Öffnen Sie sie aus ihrem Ordner, wenn Sie ihr vertrauen.",
+  "SETTINGS$ISOLATE_COMMANDS": "Befehle in Docker isolieren",
+  "SETTINGS$ISOLATE_COMMANDS_TOOLTIP": "Die Befehle der Agenten laufen in einem Container, der nur den Projektordner sieht, ohne Internet. Benötigt Docker Desktop.",
+  "SETTINGS$ISOLATE_COMMANDS_NO_DOCKER": "Docker läuft nicht: Befehle werden abgelehnt, bis Sie es starten."
 }

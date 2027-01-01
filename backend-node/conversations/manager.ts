@@ -1,4 +1,6 @@
 import { randomUUID } from 'crypto';
+import { alwaysAllowTool, type ApprovalRequest } from '../agent/approvals';
+import { foldersNamedIn } from '../agent/everyday-commands';
 import path from 'path';
 import fs from 'fs';
 import { WebSocket } from 'ws';
@@ -67,7 +69,10 @@ class ConversationManager {
   // paused on a tool call in confirmation mode; respondToConfirmation
   // resolves it from the REST endpoint the frontend's accept/reject buttons
   // call.
-  #confirmationResolvers = new Map<string, (accepted: boolean) => void>();
+  #confirmationResolvers = new Map<
+    string,
+    { actionId: string; request: ApprovalRequest; resolve: (accepted: boolean) => void }
+  >();
 
   // Guards against a second message re-entering runAgentTurn while the first
   // is still in flight (e.g. user hits send twice, or sends while the agent
@@ -79,17 +84,34 @@ class ConversationManager {
   #runningTurns = new Set<string>();
   #messageQueues = new Map<string, { text: string; images: string[]; files: { path: string; name: string }[] }[]>();
 
-  waitForConfirmation(id: string): Promise<boolean> {
+  // Stopping the conversation answers "no": otherwise the turn would wait for
+  // ever and the conversation would stay busy.
+  waitForConfirmation(id: string, actionId: string, request: ApprovalRequest, signal: AbortSignal): Promise<boolean> {
     return new Promise((resolve) => {
-      this.#confirmationResolvers.set(id, resolve);
+      if (signal.aborted) return resolve(false);
+      const onAbort = () => {
+        this.#confirmationResolvers.delete(id);
+        resolve(false);
+      };
+      signal.addEventListener('abort', onAbort, { once: true });
+      this.#confirmationResolvers.set(id, {
+        actionId,
+        request,
+        resolve: (accepted) => {
+          signal.removeEventListener('abort', onAbort);
+          resolve(accepted);
+        }
+      });
     });
   }
 
-  respondToConfirmation(id: string, accepted: boolean): boolean {
-    const resolver = this.#confirmationResolvers.get(id);
-    if (!resolver) return false;
+  // actionId: a late or double click must not approve the following action.
+  respondToConfirmation(id: string, accepted: boolean, options: { actionId?: string; always?: boolean } = {}): boolean {
+    const pending = this.#confirmationResolvers.get(id);
+    if (!pending || (options.actionId !== undefined && options.actionId !== pending.actionId)) return false;
     this.#confirmationResolvers.delete(id);
-    resolver(accepted);
+    if (accepted && options.always && pending.request.canAlwaysAllow) alwaysAllowTool(pending.request.toolName);
+    pending.resolve(accepted);
     return true;
   }
 
@@ -101,9 +123,18 @@ class ConversationManager {
   // option(s) did they pick", hence a separate map keyed the same way.
   #questionResolvers = new Map<string, (answer: string[]) => void>();
 
-  waitForQuestionAnswer(id: string): Promise<string[]> {
+  waitForQuestionAnswer(id: string, signal: AbortSignal): Promise<string[]> {
     return new Promise((resolve) => {
-      this.#questionResolvers.set(id, resolve);
+      if (signal.aborted) return resolve([]);
+      const onAbort = () => {
+        this.#questionResolvers.delete(id);
+        resolve([]);
+      };
+      signal.addEventListener('abort', onAbort, { once: true });
+      this.#questionResolvers.set(id, (answer) => {
+        signal.removeEventListener('abort', onAbort);
+        resolve(answer);
+      });
     });
   }
 
@@ -427,6 +458,7 @@ class ConversationManager {
         apiKey,
         nativeToolCalling: !!profile.native_tool_calling,
         workspaceDir: workspaceDir(id),
+        projectDirs: foldersNamedIn(history.filter((m) => m.role === 'user').map((m) => m.content)),
         history: condensedHistory,
         // The per-conversation mode is the main source of truth (see
         // ConversationMode's doc comment) -- but the global "Demander
@@ -444,12 +476,11 @@ class ConversationManager {
         planMode: conversation.mode === 'plan',
         orchestration: conversation.orchestration,
         onEvent: (event) => this.#emit(id, event),
-        // Keyed by conversation id, not the per-action id engine.ts passes in:
-        // the REST endpoint the frontend's accept/reject buttons call only
-        // ever knows the conversation id, and the loop only ever has one
-        // action pending confirmation at a time anyway.
-        waitForConfirmation: () => this.waitForConfirmation(id),
-        waitForQuestionAnswer: () => this.waitForQuestionAnswer(id),
+        // Keyed by conversation id: the loop only ever has one action pending
+        // at a time.
+        waitForConfirmation: (actionId, request) =>
+          this.waitForConfirmation(id, actionId, request, abortController.signal),
+        waitForQuestionAnswer: () => this.waitForQuestionAnswer(id, abortController.signal),
         abortSignal: abortController.signal,
         conversationId: id
       });
