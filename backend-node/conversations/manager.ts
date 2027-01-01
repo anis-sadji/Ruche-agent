@@ -1,6 +1,7 @@
 import { randomUUID } from 'crypto';
 import { alwaysAllowTool, type ApprovalRequest } from '../agent/approvals';
 import { foldersNamedIn } from '../agent/everyday-commands';
+import { createConversationTaintState } from '../agent/prompt-injection';
 import path from 'path';
 import fs from 'fs';
 import { WebSocket } from 'ws';
@@ -400,7 +401,8 @@ class ConversationManager {
       return;
     }
 
-    const history: ChatMessage[] = this.getEvents(id)
+    const events = this.getEvents(id);
+    const history: ChatMessage[] = events
       .filter((e) => e.kind === 'MessageEvent')
       .map((e) => {
         const llm = e.llm_message as {
@@ -460,6 +462,7 @@ class ConversationManager {
         workspaceDir: workspaceDir(id),
         projectDirs: foldersNamedIn(history.filter((m) => m.role === 'user').map((m) => m.content)),
         history: condensedHistory,
+        taintState: createConversationTaintState(events),
         // The per-conversation mode is the main source of truth (see
         // ConversationMode's doc comment) -- but the global "Demander
         // confirmation avant les actions sensibles" Settings toggle used to

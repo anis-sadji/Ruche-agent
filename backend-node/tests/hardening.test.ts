@@ -17,6 +17,7 @@ const approvals = require('../agent/approvals');
 const { escapePowerShellSingleQuoted } = require('../agent/tools');
 const { isWindows, pythonCommand, shellInvocation } = require('../agent/platform');
 const { foldersNamedIn } = require('../agent/everyday-commands');
+const { createConversationTaintState } = require('../agent/prompt-injection');
 const sandbox = require('../agent/sandbox');
 const { sandboxDockerArgs } = sandbox;
 const base = { containerName: 'c', projectDir: 'C:\\p', image: 'node:20', command: 'ls', envFiles: ['.env', 'a/.env.local'], emptyFile: 'E' };
@@ -153,6 +154,61 @@ test('everyday commands run alone, the others ask', () => {
   assert.deepStrictEqual(named(`regarde ${project} et corrige`), [project]);
   assert.deepStrictEqual(named(`dans "${elsewhere}", stp`), [elsewhere]);
   for (const text of [tmpHome, path.join(tmpHome, 'Desktop'), path.join(project, 'absent'), path.parse(tmpHome).root, 'bonjour']) assert.deepStrictEqual(named(text), [], text);
+});
+
+test('git commands ask when the repository could start a program', () => {
+  const git = (dir: string, ...args: string[]) =>
+    execFileSync('git', ['-C', dir, '-c', 'user.name=t', '-c', 'user.email=t@t', ...args], { stdio: 'pipe' });
+  const repository = (name: string) => {
+    const dir = path.join(tmpHome, name);
+    fs.mkdirSync(dir);
+    git(dir, 'init', '-q');
+    fs.writeFileSync(path.join(dir, 'a.txt'), 'a');
+    git(dir, 'add', '.');
+    git(dir, 'commit', '-qm', 'a');
+    return dir;
+  };
+  const asks = (dir: string, command: string) =>
+    approvals.requiresApproval('code_run_command', { command }, false, { workspaceDir: dir, projectDirs: [dir], readFromOutside: false });
+
+  const plain = repository('depot');
+  git(plain, 'remote', 'add', 'origin', 'https://example.com/a.git');
+  git(plain, 'config', 'branch.main.merge', 'refs/heads/main');
+  git(plain, 'config', 'core.hooksPath', '.husky/_');
+  for (const command of ['git status', 'git log -3', 'git add . && git commit -m "a"', 'cd src && git status']) assert.ok(!asks(plain, command), command);
+  for (const command of ['cd && git status', 'cd - && git status', 'cd s* && git status', 'git add -f x']) assert.ok(asks(plain, command), command);
+
+  const settings = [['core.fsmonitor', 'x'], ['diff.a.textconv', 'x'], ['filter.a.clean', 'x'], ['gpg.program', 'x'], ['core.pager', 'x'], ['include.path', 'x'], ['diff.external', 'x']];
+  settings.forEach(([name, value], i) => {
+    const dir = repository(`depot-${i}`);
+    git(dir, 'config', name, value);
+    assert.ok(asks(dir, 'git status') && asks(dir, 'ls; git diff') && !asks(dir, 'ls'), name);
+    assert.ok(asks(path.dirname(dir), `cd ${path.basename(dir)} && git status`), name);
+  });
+
+  const hooked = repository('depot-hook');
+  fs.mkdirSync(path.join(hooked, '.git', 'hooks'), { recursive: true });
+  fs.writeFileSync(path.join(hooked, '.git', 'hooks', 'post-index-change'), 'x');
+  assert.ok(asks(hooked, 'git status'));
+
+  const outer = repository('depot-parent');
+  fs.renameSync(repository('depot-interne'), path.join(outer, 'interne'));
+  assert.ok(!asks(outer, 'git status') && asks(outer, 'git add . && git status'));
+  git(outer, 'add', '.');
+  assert.ok(asks(outer, 'git status'));
+
+  const broken = path.join(tmpHome, 'depot-casse');
+  fs.mkdirSync(path.join(broken, '.git'), { recursive: true });
+  assert.ok(asks(broken, 'git init && git status'));
+});
+
+test('what was read outside still counts in the next messages', () => {
+  const taint = (...events: object[]) => createConversationTaintState(events).readFromOutside;
+  const used = (tool_name: string, kind = 'x') => ({ kind: 'ActionEvent', tool_name, action: { kind } });
+  for (const event of [used('web_read_page'), used('email_read'), used('call_web_agent'), used('notion_read', 'McpAction')]) {
+    assert.ok(taint(used('read_file'), event, { kind: 'MessageEvent' }), JSON.stringify(event));
+  }
+  assert.ok(!taint() && !taint(used('read_file'), used('code_run_command')));
 });
 
 test('isolation is set by the person only, and the network always asks', () => {
