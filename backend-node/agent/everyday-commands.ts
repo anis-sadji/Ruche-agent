@@ -1,6 +1,7 @@
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
+import { gitStartsNothingHidden } from './git-safety';
 import { isWindows } from './platform';
 import { isTooWideToMount } from './sandbox';
 
@@ -114,6 +115,8 @@ const FAR_SCRIPT = /deploy|publish|release|push|upload|migrat|seed|reset|drop|cl
 function gitKind(words: string[]): Everyday | null {
   const [action, ...rest] = words;
   if (has(rest, /^--(?:ext-diff|output|upload-pack|exec|open)/)) return null;
+  // Ignored files can hold a nested repository.
+  if (action === 'add' && has(rest, /^(?:--forc?e?|-[a-zA-Z]*f)/)) return null;
   switch (action) {
     case 'status': case 'log': case 'diff': case 'show': case 'blame': case 'ls-files': case 'rev-parse': case 'describe':
     case 'add': case 'init':
@@ -164,11 +167,31 @@ function partKind(words: string[], cwd: string, dirs: string[]): Everyday | null
   return null;
 }
 
+// Where the git commands of this line may run: a "cd" can work or fail. Null
+// when that cannot be told.
+function gitFolders(parts: string[][], cwd: string): string[] | null {
+  let current: string[] | null = [cwd];
+  const found = new Set<string>();
+  for (const [name, ...rest] of parts) {
+    if (/^(?:cd|set-location)$/i.test(name)) {
+      const target = rest.length === 1 && !/^-|[*?[\]]/.test(rest[0]) ? rest[0] : null;
+      current = current && target !== null ? [...new Set([...current, ...current.map((dir) => path.resolve(dir, target))])] : null;
+    } else if (/^git(?:\.exe)?$/i.test(name)) {
+      if (!current || current.length > 8) return null;
+      current.forEach((dir) => found.add(dir));
+    }
+  }
+  return [...found];
+}
+
 export function everydayCommandKind(command: string, cwd: string, projectDirs: string[]): Everyday | null {
   if (!isInside(path.resolve(cwd), projectDirs)) return null;
   const parts = splitCommand(command.trim().replace(/ 2>&1(?= |$)/g, ''));
   if (!parts) return null;
   const kinds = parts.map((words) => partKind(words, path.resolve(cwd), projectDirs));
   if (kinds.includes(null)) return null;
+  const folders = gitFolders(parts, path.resolve(cwd));
+  const adds = parts.some((words) => words[1] === 'add');
+  if (!folders?.every((dir) => gitStartsNothingHidden(dir, adds))) return null;
   return kinds.includes('run') ? 'run' : 'read';
 }

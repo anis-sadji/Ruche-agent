@@ -90,7 +90,7 @@ export type ApprovalContext = {
   workspaceDir: string;
   // The workspace, and the folders the person named.
   projectDirs: string[];
-  // Something from outside (web page, email, message...) was read this turn.
+  // Something from outside (web page, email, message...) was read in this conversation.
   readFromOutside: boolean;
 };
 
