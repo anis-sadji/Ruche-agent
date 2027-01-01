@@ -53,6 +53,41 @@ jobs:
           cat app.log
           exit 1
 
+  desktop-control:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        working-directory: backend-node
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: backend-node/package-lock.json
+      - run: npm ci
+      - name: Drive a real window on Linux
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb openbox dbus-x11 at-spi2-core python3-gi gir1.2-atspi-2.0 gir1.2-gtk-3.0 xdotool scrot
+          cat > /tmp/session.sh <<'EOF'
+          openbox &
+          sleep 2
+          npm run test:desktop
+          EOF
+          xvfb-run -a -s '-screen 0 1280x800x24' dbus-run-session -- bash /tmp/session.sh
+      - name: Drive a real window on macOS
+        if: runner.os == 'macOS'
+        run: |
+          python3 -m venv .venv
+          .venv/bin/pip install pyobjc-framework-Cocoa pyobjc-framework-Quartz pyobjc-framework-ApplicationServices
+          npm run test:desktop
+
   frontend-build:
     runs-on: ubuntu-latest
     defaults:

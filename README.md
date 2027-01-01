@@ -13,7 +13,7 @@
 
 **Ruche Agent** is an autonomous, local-first multi-agent desktop assistant designed for privacy and control. When used with a local AI model, **nothing leaves your PC**: no mandatory cloud, no telemetry, everything stays on your machine. It works in the background, creates and edits files, browses the web, handles your email, does research, and more.
 
-**Systems**: Windows, Linux, and macOS. Installation, startup, and the automated tests are checked on Ubuntu and macOS at every change. Desktop control (Desktop agent) works on Windows only.
+**Systems**: Windows, Linux, and macOS. Installation, startup, the automated tests, and desktop control are checked on Ubuntu and macOS at every change.
 
 It works with:
 - **Cloud APIs**: Anthropic (Claude), OpenAI, Google Gemini, Groq, DeepSeek, Mistral, OpenRouter, Together, xAI, Fireworks, Perplexity, Cerebras, Moonshot, MiniMax, GLM, NVIDIA, Qwen, or any OpenAI-compatible endpoint.
@@ -67,7 +67,7 @@ There are 16 agents today, and you can add many more without hurting performance
 | --- | --- | --- |
 | **Office** | `call_office_agent` | Read, create, edit, and format Excel (formulas, charts, conditional formatting, sheets), Word (`.docx`), PowerPoint (`.pptx`), and PDF files. *(Heavily tested on Excel, PDF, and document reading.)* |
 | **Ruche Code** | `call_ruche_code_agent` | Read, write, and edit code, search (`glob`, `grep`), and run commands locally or inside a disposable read-only Docker sandbox. |
-| **Desktop** | `call_desktop_agent` | Native Windows control: launch/close apps, list and inspect windows, click, type text, send hotkeys, and take screenshots. |
+| **Desktop** | `call_desktop_agent` | Control of the apps on your computer (Windows, Linux, macOS): launch/close apps, list and inspect windows, click, type text, send hotkeys, and take screenshots. |
 | **Emailing & Calendar** | `call_emailing_agent` | Read and send emails via Gmail and Outlook (OAuth2), create calendar events, generate `.ics` files, and find shared meeting times. |
 | **Visuals** | `call_visuals_agent` | Local PNG chart (`create_chart`) and icon infographic (`create_infographic`) generation with no paid image API. |
 
@@ -142,7 +142,9 @@ Some agents run Python scripts. They need Python 3 on your `PATH` (`python` on W
 | Scraping, SEO, pricing, deep research | `pip install crawl4ai beautifulsoup4`, then `crawl4ai-setup` (installs its browser) |
 | OCR of scanned PDFs | `pip install pymupdf` |
 | Social (Telegram) | `pip install telethon` |
-| Desktop control (Windows only) | `pip install pywinauto` |
+| Desktop control, Windows | `pip install pywinauto` |
+| Desktop control, macOS | `pip install pyobjc-framework-Cocoa pyobjc-framework-Quartz pyobjc-framework-ApplicationServices` |
+| Desktop control, Linux (Debian/Ubuntu) | `sudo apt install python3-gi gir1.2-atspi-2.0 xdotool scrot` |
 
 On Linux and macOS, install them in `backend-node/.venv`, which the app uses on its own when it exists:
 
@@ -150,6 +152,11 @@ On Linux and macOS, install them in `backend-node/.venv`, which the app uses on 
 python3 -m venv backend-node/.venv
 backend-node/.venv/bin/pip install openpyxl python-docx docxtpl docxcompose python-pptx formulas reportlab PyPDF2
 ```
+
+For desktop control:
+
+- **macOS** asks for your permission the first time. Turn on the app that started Ruche Agent (Terminal, for example) in System Settings > Privacy & Security > Accessibility, and in Screen Recording for screenshots, then restart it.
+- **Linux**: everything works in an X11 (Xorg) session. A Wayland session forbids sending keys and mouse clicks: there, the agent can read windows and use the buttons and fields that apps expose, but not send keyboard shortcuts.
 
 ---
 

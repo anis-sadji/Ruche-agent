@@ -28,6 +28,10 @@ try {
 
 const app = express();
 const server = http.createServer(app);
+// Loading the search model can block this process for several seconds at
+// startup. With Node's default of 5 seconds, it would then close a connection
+// on which the interface had just sent a request.
+server.keepAliveTimeout = 120_000;
 
 app.use(networkGuard);
 app.use(cors({ origin: (origin, callback) => callback(null, isLoopbackOrigin(origin)), credentials: true }));

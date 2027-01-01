@@ -1,5 +1,4 @@
 import { TOOL_DEFINITIONS, READ_SKILL_TOOL, type ToolDef } from './tools';
-import { isWindows } from './platform';
 import { relevantToolNames } from './tool-relevance';
 import { CALL_EMAILING_AGENT_TOOL } from './subagents/emailing';
 import { emailingToolDefinitions } from './subagents/emailing/tool-definitions';
@@ -335,9 +334,6 @@ export type TurnTools = {
   promptBasedTools: PromptBasedTools | null;
 };
 
-// Offering these elsewhere would only lead the model to a dead end.
-const WINDOWS_ONLY_TOOLS = new Set(['call_desktop_agent']);
-
 export async function selectTurnTools(
   opts: RunTurnOptions,
   mcp: { stubTools: ToolDef[] },
@@ -366,7 +362,7 @@ export async function selectTurnTools(
   const fileAnalysisAppToolDefs = FILE_ANALYSIS_TOOL_DEFINITIONS as ToolDef[];
   const knowledgeBaseAppToolDefs = KNOWLEDGE_BASE_TOOL_DEFINITIONS as ToolDef[];
   const fileOrganizerAppToolDefs = FILE_ORGANIZER_TOOL_DEFINITIONS as ToolDef[];
-  const availableTools: ToolDef[] = planMode
+  const allTools: ToolDef[] = planMode
     ? []
     : opts.emailingSubagentMode
         ? [...emailingAppToolDefs, ...coreInfraToolDefs]
@@ -445,7 +441,6 @@ export async function selectTurnTools(
                                   CALL_FILE_ORGANIZER_AGENT_TOOL
                                 ];
 
-  const allTools = isWindows ? availableTools : availableTools.filter((t) => !WINDOWS_ONLY_TOOLS.has(t.function.name));
 
   // Explicit bug found live 2026-08-09: the subagent's own tool list
   // (the appAppToolDefs + the appStubTools + coreInfraToolDefs, see

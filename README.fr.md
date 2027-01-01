@@ -13,7 +13,7 @@
 
 **Ruche Agent** est un assistant desktop multi-agents pensé pour l'autonomie et la confidentialité. Utilisé avec un modèle local, **rien ne sort de votre PC** : pas de cloud obligatoire, pas de télémétrie, tout reste stocké chez vous. Il travaille en arrière-plan, crée et modifie des fichiers, navigue sur le web, gère vos e-mails, fait des recherches et plus encore.
 
-**Systèmes** : Windows, Linux et macOS. L'installation, le démarrage et les tests automatiques sont vérifiés sur Ubuntu et macOS à chaque modification. Le contrôle du bureau (agent Desktop) fonctionne uniquement sous Windows.
+**Systèmes** : Windows, Linux et macOS. L'installation, le démarrage, les tests automatiques et le contrôle du bureau sont vérifiés sur Ubuntu et macOS à chaque modification.
 
 Il fonctionne aussi bien avec :
 - **Les API cloud connues** : Anthropic (Claude), OpenAI, Google Gemini, Groq, DeepSeek, Mistral, OpenRouter, Together, xAI, Fireworks, Perplexity, Cerebras, Moonshot, MiniMax, GLM, NVIDIA, Qwen, ou tout endpoint compatible OpenAI.
@@ -67,7 +67,7 @@ Il y a 16 agents aujourd'hui, mais le système permet d'en ajouter beaucoup d'au
 | --- | --- | --- |
 | **Office** | `call_office_agent` | Lire, créer, modifier et formater des fichiers Excel (formules, graphiques, mise en forme conditionnelle, feuilles), Word (`.docx`), PowerPoint (`.pptx`) et PDF. *(Intensivement testé sur Excel, PDF et lecture de documents.)* |
 | **Ruche Code** | `call_ruche_code_agent` | Lecture, création et édition ciblée de code, recherche (`glob`, `grep`), exécution de commandes locales ou dans une sandbox Docker jetable en lecture seule. |
-| **Desktop** | `call_desktop_agent` | Contrôle natif Windows : ouvrir/fermer des applications, lister et inspecter les fenêtres, cliquer, saisir du texte, envoyer des raccourcis clavier, prendre des captures d'écran. |
+| **Desktop** | `call_desktop_agent` | Contrôle des applications du PC (Windows, Linux, macOS) : ouvrir/fermer des applications, lister et inspecter les fenêtres, cliquer, saisir du texte, envoyer des raccourcis clavier, prendre des captures d'écran. |
 | **Emailing & Agenda** | `call_emailing_agent` | Lire et envoyer des e-mails via Gmail et Outlook (OAuth2), créer des événements de calendrier, générer des fichiers `.ics` et trouver des créneaux libres communs. |
 | **Visuels** | `call_visuals_agent` | Génération locale de graphiques PNG (`create_chart`) et d'infographies à icônes (`create_infographic`), sans API d'image payante. |
 
@@ -142,7 +142,9 @@ Certains agents exécutent des scripts Python. Il leur faut Python 3 dans votre 
 | Scraping, SEO, prix, recherche approfondie | `pip install crawl4ai beautifulsoup4`, puis `crawl4ai-setup` (installe son navigateur) |
 | OCR des PDF scannés | `pip install pymupdf` |
 | Réseaux sociaux (Telegram) | `pip install telethon` |
-| Contrôle du bureau (Windows uniquement) | `pip install pywinauto` |
+| Contrôle du bureau, Windows | `pip install pywinauto` |
+| Contrôle du bureau, macOS | `pip install pyobjc-framework-Cocoa pyobjc-framework-Quartz pyobjc-framework-ApplicationServices` |
+| Contrôle du bureau, Linux (Debian/Ubuntu) | `sudo apt install python3-gi gir1.2-atspi-2.0 xdotool scrot` |
 
 Sous Linux et macOS, installez-les dans `backend-node/.venv`, que l'application utilise d'elle-même s'il existe :
 
@@ -150,6 +152,11 @@ Sous Linux et macOS, installez-les dans `backend-node/.venv`, que l'application 
 python3 -m venv backend-node/.venv
 backend-node/.venv/bin/pip install openpyxl python-docx docxtpl docxcompose python-pptx formulas reportlab PyPDF2
 ```
+
+Pour le contrôle du bureau :
+
+- **macOS** demande votre accord la première fois. Activez l'application qui a lancé Ruche Agent (Terminal, par exemple) dans Réglages Système > Confidentialité et sécurité > Accessibilité, et dans Enregistrement de l'écran pour les captures, puis relancez-la.
+- **Linux** : tout fonctionne dans une session X11 (Xorg). Une session Wayland interdit l'envoi de touches et de clics de souris : l'agent peut y lire les fenêtres et utiliser les boutons et champs que les applications exposent, mais pas envoyer de raccourcis clavier.
 
 ---
 
