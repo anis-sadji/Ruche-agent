@@ -91,7 +91,7 @@ async function wrap(shell: Invocation, writable: string[], hidden: string[]): Pr
   if (!program) return null;
   const options = JSON.stringify({ command: [shell.file, ...shell.args], writable, hidden });
   // Given whole, never through a file that a command could change before it is read.
-  return { file: program, args: ['-I', '-c', isWindows ? WINDOWS_LAUNCHER : LINUX_LAUNCHER, options] };
+  return { file: program, args: ['-I', '-W', 'ignore', '-c', isWindows ? WINDOWS_LAUNCHER : LINUX_LAUNCHER, options] };
 }
 
 // Tried once for real: what a system announces and what it does can differ.
@@ -135,14 +135,11 @@ export async function protectCommand(options: {
   const writable = [...new Set([...dirs.filter((dir) => !isInside(data, [dir])), own])];
   const wrapped = await wrap(shell, writable, hiddenPaths(command));
   if (!wrapped) return asBefore;
-  const added: Record<string, string> = {};
-  const isSet = new Set(Object.keys(env).map((name) => name.toUpperCase()));
-  for (const [name, folder] of Object.entries(CACHES)) if (!isSet.has(name.toUpperCase())) added[name] = path.join(CACHE_DIR, folder);
-  const kept = { ...env };
-  if (isWindows) {
-    for (const name of Object.keys(kept)) if (/^te?mp$/i.test(name)) delete kept[name];
-    added.TEMP = added.TMP = TEMP_DIR;
-  }
+  const added = Object.fromEntries(Object.entries(CACHES).map(([name, folder]) => [name, path.join(CACHE_DIR, folder)]));
+  if (isWindows) added.TEMP = added.TMP = TEMP_DIR;
+  // Names are the same in any case on Windows, and for npm.
+  const replaced = new Set(Object.keys(added).map((name) => name.toUpperCase()));
+  const kept = Object.fromEntries(Object.entries(env).filter(([name]) => !replaced.has(name.toUpperCase())));
   return { ...wrapped, env: { ...kept, ...added }, isProtected: true };
 }
 
