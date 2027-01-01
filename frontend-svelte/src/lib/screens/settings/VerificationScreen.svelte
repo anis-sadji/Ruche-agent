@@ -30,7 +30,12 @@
 		confirmation_mode: false,
 		isolate_commands: false
 	});
-	let dockerReady = $state(true);
+	let docker = $state<'ready' | 'stopped' | 'missing'>('missing');
+	// The app does not need Docker: without it, this option is not shown. It
+	// stays visible when it is on, so that it can always be turned off.
+	const shownToggles = $derived(
+		TOGGLES.filter(({ key }) => key !== 'isolate_commands' || values.isolate_commands || docker !== 'missing')
+	);
 	let alwaysAllowed = $state<string[]>([]);
 
 	onMount(async () => {
@@ -44,7 +49,7 @@
 				confirmation_mode: isOn(settings.confirmation_mode),
 				isolate_commands: isOn(settings.isolate_commands)
 			};
-			if (values.isolate_commands) void checkDocker();
+			void checkDocker();
 			try {
 				alwaysAllowed = JSON.parse(settings.always_allowed_tools ?? '[]');
 			} catch {
@@ -66,9 +71,9 @@
 	}
 
 	async function checkDocker() {
-		dockerReady = await getDockerState().then(
-			({ state }) => state === 'ready',
-			() => true
+		docker = await getDockerState().then(
+			({ state }) => state,
+			() => docker
 		);
 	}
 
@@ -89,7 +94,7 @@
 <div class="mx-auto flex h-full max-w-xl flex-col gap-4 p-8">
 	{#if !loading}
 		<h1 class="mb-2 text-xl font-semibold">{$_('SETTINGS$NAV_VERIFICATION')}</h1>
-		{#each TOGGLES as toggle (toggle.key)}
+		{#each shownToggles as toggle (toggle.key)}
 			<div
 				class="flex items-center justify-between rounded-xl border p-4"
 				style="border-color: var(--color-border); background-color: var(--color-card);"
@@ -97,7 +102,7 @@
 				<div class="flex flex-col gap-1 pr-4">
 					<span class="text-sm font-medium">{$_(toggle.label)}</span>
 					<span class="text-xs" style="color: var(--color-muted-foreground);">{$_(toggle.hint)}</span>
-					{#if toggle.key === 'isolate_commands' && values.isolate_commands && !dockerReady}
+					{#if toggle.key === 'isolate_commands' && values.isolate_commands && docker !== 'ready'}
 						<span class="text-xs font-medium" role="status">{$_('SETTINGS$ISOLATE_COMMANDS_NO_DOCKER')}</span>
 					{/if}
 				</div>
