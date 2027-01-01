@@ -135,7 +135,7 @@ Certains agents exécutent des scripts Python. Il leur faut Python 3 dans votre 
 
 | Pour | Commande |
 |---|---|
-| Office (Word, Excel, PowerPoint) | `pip install openpyxl python-docx docxtpl python-pptx formulas reportlab` |
+| Office (Word, Excel, PowerPoint) | `pip install openpyxl python-docx docxtpl docxcompose python-pptx formulas reportlab PyPDF2` |
 | Analyse de fichiers | `pip install pandas lxml openpyxl xlrd pyxlsb odfpy` |
 | Scraping, SEO, prix, recherche approfondie | `pip install crawl4ai beautifulsoup4`, puis `crawl4ai-setup` (installe son navigateur) |
 | OCR des PDF scannés | `pip install pymupdf` |
@@ -146,7 +146,7 @@ Sous Linux et macOS, installez-les dans `backend-node/.venv`, que l'application 
 
 ```bash
 python3 -m venv backend-node/.venv
-backend-node/.venv/bin/pip install openpyxl python-docx python-pptx
+backend-node/.venv/bin/pip install openpyxl python-docx docxtpl docxcompose python-pptx formulas reportlab PyPDF2
 ```
 
 ---

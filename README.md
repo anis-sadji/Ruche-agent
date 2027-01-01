@@ -135,7 +135,7 @@ Some agents run Python scripts. They need Python 3 on your `PATH` (`python` on W
 
 | For | Command |
 |---|---|
-| Office (Word, Excel, PowerPoint) | `pip install openpyxl python-docx docxtpl python-pptx formulas reportlab` |
+| Office (Word, Excel, PowerPoint) | `pip install openpyxl python-docx docxtpl docxcompose python-pptx formulas reportlab PyPDF2` |
 | File analysis | `pip install pandas lxml openpyxl xlrd pyxlsb odfpy` |
 | Scraping, SEO, pricing, deep research | `pip install crawl4ai beautifulsoup4`, then `crawl4ai-setup` (installs its browser) |
 | OCR of scanned PDFs | `pip install pymupdf` |
@@ -146,7 +146,7 @@ On Linux and macOS, install them in `backend-node/.venv`, which the app uses on 
 
 ```bash
 python3 -m venv backend-node/.venv
-backend-node/.venv/bin/pip install openpyxl python-docx python-pptx
+backend-node/.venv/bin/pip install openpyxl python-docx docxtpl docxcompose python-pptx formulas reportlab PyPDF2
 ```
 
 ---
