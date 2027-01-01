@@ -4,6 +4,7 @@ import path from 'path';
 import { gitStartsNothingHidden } from './git-safety';
 import { isWindows } from './platform';
 import { isTooWideToMount } from './sandbox';
+import { isInside, namesSecretFile, realPath } from './sensitive-targets';
 
 // Which commands an agent working on its own may run without asking: reading,
 // building and testing inside the project, local git work. This is a list of
@@ -48,13 +49,6 @@ export function foldersNamedIn(texts: string[]): string[] {
   return [...found];
 }
 
-export function isInside(target: string, dirs: string[]): boolean {
-  return dirs.some((dir) => {
-    const relative = path.relative(dir, target);
-    return relative === '' || !(relative === '..' || relative.startsWith(`..${path.sep}`) || path.isAbsolute(relative));
-  });
-}
-
 // Splits "a && b | c" into words. Null as soon as the shell could understand
 // something else than what is read here.
 function splitCommand(command: string): string[][] | null {
@@ -88,15 +82,33 @@ function splitCommand(command: string): string[][] | null {
   return parts.every((part) => part.length > 0) ? parts : null;
 }
 
+// Every place the word can lead to must be in the project, links included:
+// with or without what "cd" does before it, for Windows and for bash.
+function leadsInside(item: string, cwds: string[], dirs: string[]): boolean {
+  const realDirs = dirs.map((dir) => realPath(dir, dir));
+  return cwds.every((cwd) => {
+    if (!isInside(path.resolve(cwd, item), dirs)) return false;
+    if (!/[*?[]/.test(item)) return [false, true].every((viaShell) => isInside(realPath(item, cwd, viaShell), realDirs));
+    // "*.ts" can also match a link. Only in the last part, where it can be checked.
+    const folder = path.dirname(path.resolve(cwd, item));
+    if (/[*?[]/.test(path.dirname(item))) return false;
+    try {
+      return fs.readdirSync(folder, { withFileTypes: true }).every((entry) => !entry.isSymbolicLink() || isInside(realPath(entry.name, folder), realDirs));
+    } catch {
+      return !fs.existsSync(folder);
+    }
+  });
+}
+
 // Options can hide a path ("--out=C:\x", "-C/etc"), so every word is checked.
-function staysInside(word: string, cwd: string, dirs: string[]): boolean {
+function staysInside(word: string, cwds: string[], dirs: string[]): boolean {
   if (word.startsWith('~')) return false;
   const option = /^-[^=:]*(?:[=:](.*))?$/.exec(word);
   if (option) {
     if (/[\\/]/.test(word.slice(0, word.length - (option[1]?.length ?? 0)))) return false;
-    return option[1] === undefined || staysInside(option[1], cwd, dirs);
+    return option[1] === undefined || staysInside(option[1], cwds, dirs);
   }
-  return word.split(',').every((item) => isInside(path.resolve(cwd, item), dirs));
+  return word.split(',').every((item) => leadsInside(item, cwds, dirs));
 }
 
 const has = (words: string[], re: RegExp): boolean => words.some((word) => re.test(word));
@@ -147,11 +159,15 @@ function packageManagerKind(words: string[]): Everyday | null {
   return null;
 }
 
-function partKind(words: string[], cwd: string, dirs: string[]): Everyday | null {
+function partKind(words: string[], cwds: string[], dirs: string[]): Everyday | null {
   const name = words[0].toLowerCase().replace(/\.(?:exe|cmd)$/, '');
   const rest = words.slice(1);
   if (rest.length === 1 && /^(?:-v|-V|--version)$/.test(rest[0]) && /^(?:node|npm|npx|pnpm|yarn|python3?|py|git|tsc|go|cargo|dotnet)$/.test(name)) return 'read';
-  if (!rest.every((word) => staysInside(word, cwd, dirs))) return null;
+  if (!rest.every((word) => staysInside(word, cwds, dirs)) || namesSecretFile(rest.join(' '))) return null;
+  // Alone, "cd" goes to the personal folder, and "cd -" to an unknown one.
+  if (/^(?:cd|set-location)$/.test(name)) return rest.length === 1 && !/^-|[*?[\]]/.test(rest[0]) ? 'read' : null;
+  // These follow every link they meet.
+  if (name === 'grep' && has(rest, /^-[a-zA-Z]*R|^--deref/)) return null;
 
   // "env:" and other PowerShell drives are not folders.
   if (READERS.has(name) || READERS.has(words[0].toLowerCase())) return has(rest, /^[a-z]\w+:/i) ? null : 'read';
@@ -167,31 +183,31 @@ function partKind(words: string[], cwd: string, dirs: string[]): Everyday | null
   return null;
 }
 
-// Where the git commands of this line may run: a "cd" can work or fail. Null
-// when that cannot be told.
-function gitFolders(parts: string[][], cwd: string): string[] | null {
-  let current: string[] | null = [cwd];
-  const found = new Set<string>();
-  for (const [name, ...rest] of parts) {
+// The folders each part may run in: a "cd" can work or fail.
+function foldersOfParts(parts: string[][], cwd: string): string[][] | null {
+  let current = [cwd];
+  const found: string[][] = [];
+  for (const [name, target] of parts) {
+    found.push(current);
     if (/^(?:cd|set-location)$/i.test(name)) {
-      const target = rest.length === 1 && !/^-|[*?[\]]/.test(rest[0]) ? rest[0] : null;
-      current = current && target !== null ? [...new Set([...current, ...current.map((dir) => path.resolve(dir, target))])] : null;
-    } else if (/^git(?:\.exe)?$/i.test(name)) {
-      if (!current || current.length > 8) return null;
-      current.forEach((dir) => found.add(dir));
+      current = [...new Set([...current, ...current.map((dir) => path.resolve(dir, target ?? ''))])];
+      if (current.length > 8) return null;
     }
   }
-  return [...found];
+  return found;
 }
 
 export function everydayCommandKind(command: string, cwd: string, projectDirs: string[]): Everyday | null {
-  if (!isInside(path.resolve(cwd), projectDirs)) return null;
+  if (!leadsInside('.', [path.resolve(cwd)], projectDirs)) return null;
   const parts = splitCommand(command.trim().replace(/ 2>&1(?= |$)/g, ''));
   if (!parts) return null;
-  const kinds = parts.map((words) => partKind(words, path.resolve(cwd), projectDirs));
+  const folders = foldersOfParts(parts, path.resolve(cwd));
+  if (!folders) return null;
+  const kinds = parts.map((words, i) => partKind(words, folders[i], projectDirs));
   if (kinds.includes(null)) return null;
-  const folders = gitFolders(parts, path.resolve(cwd));
-  const adds = parts.some((words) => words[1] === 'add');
-  if (!folders?.every((dir) => gitStartsNothingHidden(dir, adds))) return null;
+  const usesGit = (words: string[]) => /^git(?:\.exe)?$/i.test(words[0]);
+  const gitFolders = new Set(folders.filter((_, i) => usesGit(parts[i])).flat());
+  const adds = parts.some((words) => usesGit(words) && words[1] === 'add');
+  if (![...gitFolders].every((dir) => gitStartsNothingHidden(dir, adds))) return null;
   return kinds.includes('run') ? 'run' : 'read';
 }

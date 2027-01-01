@@ -113,6 +113,9 @@ router.get('/:id/download', (req, res) => {
   const requested = String(req.query.path ?? '');
   if (!requested) return res.status(400).json({ error: 'path required' });
   const resolved = path.isAbsolute(requested) ? requested : path.join(getWorkspaceDir(req.params.id), requested);
+  // Pictures in an answer load from here by themselves, and only looking for
+  // a file on a network share sends the Windows login to its server.
+  if (isNetworkPath(resolved)) return res.status(403).json({ error: 'Files on a network share are not read from here.' });
   if (!fs.existsSync(resolved) || !fs.statSync(resolved).isFile()) {
     return res.status(404).json({ error: 'File not found' });
   }
@@ -182,6 +185,18 @@ router.get('/:id/download-image', async (req, res) => {
   } catch {
     return res.status(400).json({ error: 'Invalid url' });
   }
+  // Only pictures a search found: any other address could carry private data.
+  const events = conversationManager.getEvents(req.params.id);
+  const searches = new Set(events.filter((event) => event.tool_name === 'search_images').map((event) => event.id));
+  const isFound = events.some(
+    (event) =>
+      event.kind === 'ObservationEvent' &&
+      searches.has(event.action_id as string) &&
+      ((event.observation as { content?: { text?: string }[] } | undefined)?.content ?? []).some((part) =>
+        [...String(part.text ?? '').matchAll(/IMAGE_URL: (\S+)/g)].some((match) => match[1] === requested)
+      )
+  );
+  if (!isFound) return res.status(403).json({ error: 'Not a picture of this conversation' });
   if (!isPublicUrl(parsed)) {
     return res.status(400).json({ error: 'Invalid url' });
   }

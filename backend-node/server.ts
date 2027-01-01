@@ -15,6 +15,7 @@ import { router as voiceRoutes } from './voice/routes';
 import { router as authRoutes } from './auth/routes';
 import { initWebSocket } from './websocket';
 import { warmupEmbedder } from './agent/vector-search';
+import { isProtectionAvailable } from './agent/command-protection';
 import { BIND_HOST, isLoopbackOrigin, networkGuard } from './network-guard';
 import { encryptStoredSecrets } from './secrets/service';
 import { serveFrontend } from './serve-frontend';
@@ -54,6 +55,8 @@ initWebSocket(server);
 
 const PORT = Number(process.env.PORT) || 3010;
 server.listen(PORT, BIND_HOST, () => {
+  // Ready before the first command, so that nobody waits for it.
+  void isProtectionAvailable();
   console.log(`Node backend listening on http://localhost:${PORT}`);
   if (servesFrontend) console.log(`Ruche Agent is ready: http://localhost:${PORT}`);
 });

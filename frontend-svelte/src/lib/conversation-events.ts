@@ -3,8 +3,7 @@
 // ("MessageEvent", "ActionEvent", "ObservationEvent", "AgentErrorEvent",
 // "ConversationStateUpdateEvent", ...). Using `kind` as the primary
 // discriminant instead of duck-typing on field presence.
-import { marked } from 'marked';
-import DOMPurify from 'dompurify';
+import { markdownToSafeHtml } from './safe-html';
 
 export type TextPart = { type: 'text'; text: string };
 
@@ -97,8 +96,7 @@ function stripMermaidFences(text: string): string {
 // which writes this alongside textForClipboardPlainText via ClipboardItem
 // so the paste target picks whichever it understands.
 export function textForClipboardHtml(text: string): string {
-	marked.setOptions({ breaks: true, gfm: true });
-	return DOMPurify.sanitize(marked.parse(stripMermaidFences(text), { async: false }) as string);
+	return markdownToSafeHtml(stripMermaidFences(text));
 }
 
 // Plain-text fallback for paste targets that don't accept HTML off the
@@ -140,6 +138,22 @@ export function actionSummary(e: ProjetYEvent): string {
 		if (typeof action[key] === 'string') return action[key] as string;
 	}
 	return String(e.tool_name ?? '');
+}
+
+// What the reviewer of the auto mode decided about an action.
+export type ActionReview = { allowed: boolean; reason: string };
+
+function isReviewEvent(e: ProjetYEvent) {
+	return e.kind === 'ActionReviewEvent' && typeof e.decision === 'string';
+}
+
+function toReview(e: ProjetYEvent): ActionReview {
+	return { allowed: e.decision === 'allow', reason: typeof e.reason === 'string' ? e.reason : '' };
+}
+
+export function reviewOfAction(events: ProjetYEvent[], actionId: string): ActionReview | null {
+	const found = events.findLast((e) => isReviewEvent(e) && e.action_id === actionId);
+	return found ? toReview(found) : null;
 }
 
 export function isObservationEvent(e: ProjetYEvent) {
@@ -287,6 +301,7 @@ export function isRenderable(e: ProjetYEvent): boolean {
 		isMessageEvent(e) ||
 		isActionEvent(e) ||
 		isObservationEvent(e) ||
+		isReviewEvent(e) ||
 		isAgentErrorEvent(e) ||
 		isErrorEvent(e)
 	);
@@ -325,7 +340,7 @@ export function iconForAction(e: ProjetYEvent): IconName {
 // call actually reads in the old app.
 export type RenderItem =
 	| { kind: 'message'; event: ProjetYEvent }
-	| { kind: 'action'; event: ProjetYEvent; observation: ProjetYEvent | null }
+	| { kind: 'action'; event: ProjetYEvent; observation: ProjetYEvent | null; review?: ActionReview }
 	| { kind: 'error'; event: ProjetYEvent };
 
 export function buildRenderItems(events: ProjetYEvent[]): RenderItem[] {
@@ -339,6 +354,9 @@ export function buildRenderItems(events: ProjetYEvent[]): RenderItem[] {
 			const item: RenderItem & { kind: 'action' } = { kind: 'action', event: e, observation: null };
 			items.push(item);
 			actionItemById.set(e.id, item);
+		} else if (isReviewEvent(e)) {
+			const reviewed = actionItemById.get(e.action_id as string);
+			if (reviewed) reviewed.review = toReview(e);
 		} else if (isObservationEvent(e)) {
 			const parent = actionItemById.get(e.action_id as string);
 			if (parent) {

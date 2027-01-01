@@ -102,6 +102,10 @@ export const RUCHE_CODE_TOOL_DEFINITIONS = [
         type: 'object',
         properties: {
           command: { type: 'string' },
+          full_access: {
+            type: 'boolean',
+            description: 'Set only when the task needs the command to change something outside the project folder and temporary files: another folder, a global install, another program.'
+          },
           allow_network: {
             type: 'boolean',
             description: 'Only matters when commands run isolated: gives this one internet access, e.g. to install a package. The person is asked first.'

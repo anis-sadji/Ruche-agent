@@ -1,8 +1,12 @@
+import { acceptAddresses, recordSeenAddresses } from './address-check';
 import { randomUUID } from 'crypto';
-import { canAlwaysAllow, requiresApproval } from './approvals';
+import { reviewAction } from './action-reviewer';
+import { approvalFor, canAlwaysAllow } from './approvals';
+import { withCommandContext } from './command-protection';
 import { BrokenArguments } from './guards/broken-arguments';
 import { duplicateDocumentHint, ReadFiles, rememberCreatedDocument } from './guards/duplicates';
 import { LockedFiles } from './guards/locked-files';
+import { acceptRun, isCommand, recordWrittenCode, runKey } from './outside-influence';
 import { RepeatedCalls } from './guards/repeated-calls';
 import { TodoList } from './guards/todo-list';
 import {
@@ -29,7 +33,7 @@ import {
   type TurnTools
 } from './tool-selection';
 import { imageFileToDataUrl, runTool, type ToolDef } from './tools';
-import { actionEvent, observationEvent, statusEvent } from './turn-events';
+import { actionEvent, observationEvent, reviewEvent, statusEvent } from './turn-events';
 import type { EmittedEvent, RunTurnOptions } from './turn-types';
 
 // Maps a built-in tool name to the ActionEvent/ObservationEvent "kind" the
@@ -272,6 +276,8 @@ export class ToolExecutor {
             ? args.command
             : toolName === 'email_send'
               ? `${toolName} -> ${String(args.to ?? '')} : ${String(args.subject ?? '')}`
+            : toolName === 'web_fill'
+              ? `${toolName} : ${String(args.text ?? '')}`
             : toolName === 'db_query' && typeof args.sql === 'string'
               ? args.sql
             : typeof args.path === 'string'
@@ -299,17 +305,32 @@ export class ToolExecutor {
       (isHighImpactTool(toolName, isMcp) ? this.#hiddenSecretRefusal(args) : null);
     if (hint) return this.#reply(actionId, hint);
 
-    if (
-      this.#opts.confirmationMode ||
-      toolName === 'authenticate_provider' ||
-      injectionGuardActive ||
-      requiresApproval(toolName, args, isMcp, {
-        workspaceDir: this.#opts.workspaceDir,
-        projectDirs: [this.#opts.workspaceDir, ...(this.#opts.projectDirs ?? [])],
-        readFromOutside: Boolean(this.#taint.readFromOutside)
-      })
-    ) {
-      if (!(await this.#askApproval(actionId, toolName, offerAlwaysAllow))) return;
+    const run = runKey(args, this.#opts.workspaceDir);
+    const person = this.#opts.personMessages ?? [];
+    const needed =
+      this.#opts.confirmationMode || toolName === 'authenticate_provider' || injectionGuardActive
+        ? 'person'
+        : approvalFor(toolName, args, isMcp, {
+            workspaceDir: this.#opts.workspaceDir,
+            projectDirs: [this.#opts.workspaceDir, ...(this.#opts.projectDirs ?? [])],
+            readFromOutside: Boolean(this.#taint.readFromOutside),
+            isAcceptedRun: this.#taint.acceptedRuns?.includes(run),
+            personText: person.map((message) => `${message.text}\n${message.after ?? ''}`).join('\n'),
+            writtenByPerson: person.map((message) => message.text).join('\n'),
+            seenAddresses: this.#taint.seenAddresses
+          });
+    // What was read tried to give orders: the person decides.
+    const approval = needed === 'review' && this.#taint.suspected ? 'person' : needed;
+    let acceptedByPerson = false;
+    if (approval !== 'none') {
+      const reviewed = approval === 'review' && (await this.#review(actionId, toolName, args, isMcp));
+      if (!reviewed && !(await this.#askApproval(actionId, toolName, offerAlwaysAllow))) return;
+      acceptedByPerson = !reviewed;
+      acceptAddresses(this.#taint, toolName, args, isMcp);
+      if (this.#taint.readFromOutside && isCommand(toolName)) {
+        acceptRun(this.#taint, run);
+        this.#onEvent(reviewEvent(actionId, this.#roleLabel, { accepted_run: run }));
+      }
     }
 
     // Placed last, right before the real dispatch, so it never overrides a
@@ -319,7 +340,9 @@ export class ToolExecutor {
     if (repeat) return this.#reply(actionId, repeat);
     this.#lockedFiles.stopIfKnownLocked(args);
 
-    await this.#execute(actionId, toolName, args, isMcp);
+    await withCommandContext({ projectDirs: this.#opts.projectDirs ?? [], acceptedByPerson }, () =>
+      this.#execute(actionId, toolName, args, isMcp)
+    );
   }
 
   // Unconditional -- not gated by confirmationMode, since this isn't a
@@ -337,6 +360,16 @@ export class ToolExecutor {
     this.#onEvent(observationEvent(actionId, this.#roleLabel, text, 'AnswerObservation'));
     this.#messages.push({ role: 'tool', content: text, tool_call_id: actionId });
     this.lastToolResult = text;
+  }
+
+  // The reviewer's answer. When it is not a yes, the person is asked.
+  async #review(actionId: string, toolName: string, args: Args, isMcp: boolean): Promise<boolean> {
+    const review = await reviewAction(this.#opts, { toolName, args, isMcp, newCode: this.#taint.newCode ?? [] });
+    if (this.#opts.abortSignal.aborted) throw new Error('Interrupted by user');
+    // Without a reason, the reviewer was not consulted or did not answer.
+    if (review.allowed || review.reason)
+      this.#onEvent(reviewEvent(actionId, this.#roleLabel, { decision: review.allowed ? 'allow' : 'ask', reason: review.reason }));
+    return review.allowed;
   }
 
   // Waits for the person. A refusal is reported to the model here.
@@ -506,10 +539,12 @@ export class ToolExecutor {
 
   async #execute(actionId: string, toolName: string, args: Args, isMcp: boolean): Promise<void> {
     const { workspaceDir, abortSignal, conversationId, provider, model, baseUrl, apiKey } = this.#opts;
+    recordWrittenCode(this.#taint, toolName, args, isMcp);
     const result = isMcp
       ? await this.#mcp.callTool(toolName, args, abortSignal)
       : await runTool(toolName, args, workspaceDir, abortSignal, conversationId, { provider, model, baseUrl, apiKey });
     if (readsFromOutside(toolName, isMcp)) this.#taint.readFromOutside = true;
+    recordSeenAddresses(this.#taint, toolName, args, isMcp, result);
     this.lastToolResult = result;
     this.#lockedFiles.recordResult(args, result);
     rememberCreatedDocument(conversationId, toolName, args, result);

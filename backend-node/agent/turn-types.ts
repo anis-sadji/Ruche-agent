@@ -1,3 +1,4 @@
+import type { PersonMessage } from './action-reviewer';
 import type { ApprovalRequest } from './approvals';
 import type { PromptInjectionTaintState } from './prompt-injection';
 import type { ChatMessage, Provider } from './providers';
@@ -37,6 +38,9 @@ export type RunTurnOptions = {
   // Only used by the 'local' provider -- see providers.ts's StreamChatArgs.
   conversationId?: string;
   history: ChatMessage[];
+  // What the person really wrote, for the reviewer. A sub-agent's history holds
+  // a task written by the main agent instead.
+  personMessages?: PersonMessage[];
   confirmationMode: boolean;
   // Plan mode: the model gets no tools at all (native or prompt-based) and
   // an explicit instruction to only describe what it would do -- matches

@@ -15,7 +15,7 @@ async function authenticateProvider(args: Record<string, unknown>): Promise<stri
   // The value ends up in a command line and a PowerShell script below.
   const provider = args.provider;
   if (!isOAuthProvider(provider)) return 'Refused: provider must be "google" or "microsoft".';
-  const port = Number(process.env.PORT) || 3000;
+  const port = Number(process.env.PORT) || 3010;
   // Purely alphanumeric marker (provider name + random hex) -- safe to embed
   // unescaped in a URL query string, an HTML <title>, and a PowerShell
   // -like pattern all at once, no injection surface anywhere it's used.

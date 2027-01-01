@@ -43,6 +43,19 @@ export function observationEvent(
   };
 }
 
+// What the reviewer decided about an action, kept in the conversation.
+export function reviewEvent(actionId: string, roleLabel: string | undefined, details: Record<string, unknown>): EmittedEvent {
+  return {
+    id: randomUUID(),
+    timestamp: new Date().toISOString(),
+    kind: 'ActionReviewEvent',
+    source: 'environment',
+    agent_role: roleLabel,
+    action_id: actionId,
+    ...details
+  };
+}
+
 export function messageEvent(text: string, roleLabel?: string): EmittedEvent {
   return {
     id: randomUUID(),

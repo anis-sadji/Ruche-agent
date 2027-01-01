@@ -3,6 +3,7 @@ import * as fsSync from 'fs';
 import path from 'path';
 import { execFile } from 'child_process';
 import { shellInvocation } from '../../platform';
+import { protectCommand, protectionHint } from '../../command-protection';
 import { DEFAULT_SANDBOX_IMAGE, isIsolationOn, runInContainer, runIsolatedCommand } from '../../sandbox';
 import { getSecretsEnv } from '../../../secrets/service';
 import { buildCommandEnv, withheldSecretsHint } from '../../../secrets/command-env';
@@ -197,7 +198,9 @@ async function toolRunCommand(args: Record<string, unknown>, workspaceDir: strin
       secretNames: Object.keys(getSecretsEnv()).filter((name) => !withheld.includes(name))
     });
   }
-  const shell = shellInvocation(command);
+  const shell = await protectCommand({
+    shell: shellInvocation(command), command, cwd, workspaceDir, env, fullAccess: args.full_access === true
+  });
 
   return new Promise<string>((resolve) => {
     execFile(
@@ -207,7 +210,8 @@ async function toolRunCommand(args: Record<string, unknown>, workspaceDir: strin
         cwd,
         timeout: timeoutMs,
         maxBuffer: 20 * 1024 * 1024,
-        env
+        windowsHide: true,
+        env: shell.env
       },
       (error, stdout, stderr) => {
         const out = [stdout?.trim(), stderr?.trim()].filter(Boolean).join('\n');
@@ -216,7 +220,7 @@ async function toolRunCommand(args: Record<string, unknown>, workspaceDir: strin
           return;
         }
         const exitCode = typeof error?.code === 'number' ? error.code : error ? 1 : 0;
-        const hint = exitCode === 0 ? '' : withheldSecretsHint(out, withheld);
+        const hint = (exitCode === 0 ? '' : withheldSecretsHint(out, withheld)) + protectionHint(shell, out);
         resolve(`[exit code: ${exitCode}]\n${out || '(no output)'}${hint}`);
       }
     );

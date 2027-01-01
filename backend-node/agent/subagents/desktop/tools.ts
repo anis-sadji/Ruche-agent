@@ -4,7 +4,8 @@ import fs from 'fs/promises';
 import path from 'path';
 import { resolveInWorkspace } from '../../tools';
 import { pyStr } from '../../python-literal';
-import { captureOnUnix, runOnUnix, type DesktopResult } from './unix';
+import { leavesTheWindow } from './keys';
+import { captureOnUnix, PY_TERMINALS, runOnUnix, TERMINAL_REFUSAL, type DesktopResult } from './unix';
 
 const PY_EXEC_OPTS = { maxBuffer: 10 * 1024 * 1024, timeout: 30_000 };
 
@@ -86,6 +87,26 @@ def resolve_control(win, target):
 function runDesktopOp(op: string, args: Record<string, unknown>, windowsScript: string): Promise<DesktopResult> {
   return isWindows ? runPyScript(windowsScript, op) : runOnUnix(op, args);
 }
+
+const PY_NO_TERMINAL = `
+import ctypes
+${PY_TERMINALS}
+
+def refuse_terminal(win, typing=False):
+    # A classic console gives the process it runs: cmd.exe, python.exe...
+    if win.class_name() in ('ConsoleWindowClass', 'CASCADIA_HOSTING_WINDOW_CLASS'):
+        raise RuntimeError("${TERMINAL_REFUSAL}")
+    handle = ctypes.windll.kernel32.OpenProcess(0x1000, False, win.process_id())
+    name, size = ctypes.create_unicode_buffer(1024), ctypes.c_ulong(1024)
+    found = handle and ctypes.windll.kernel32.QueryFullProcessImageNameW(handle, 0, name, ctypes.byref(size))
+    if handle:
+        ctypes.windll.kernel32.CloseHandle(handle)
+    program = name.value.split('\\\\')[-1].lower() if found else ''
+    is_run_dialog = program == 'explorer.exe' and win.class_name() == '#32770'
+    # A command typed in the address bar of the file explorer is run.
+    if program in TERMINALS or is_run_dialog or (typing and program == 'explorer.exe'):
+        raise RuntimeError("${TERMINAL_REFUSAL}")
+`;
 
 async function runPyScript(script: string, tag: string): Promise<DesktopResult> {
   const scriptPath = path.join(os.tmpdir(), `_desktop_${tag}_${Date.now()}_${Math.random().toString(36).slice(2)}.py`);
@@ -340,10 +361,11 @@ async function toolClick(args: Record<string, unknown>): Promise<string> {
   const title = typeof args.title === 'string' ? args.title.trim() : '';
   const target = typeof args.target === 'string' ? args.target.trim() : '';
   if (!title || !target) return 'Refused: title and target are required.';
-  const script = `${PY_HELPERS}
+  const script = `${PY_HELPERS}${PY_NO_TERMINAL}
 import json
 try:
     win = connect(${pyStr(title)})
+    refuse_terminal(win)
     win.set_focus()
     ctrl = resolve_control(win, ${pyStr(target)})
     ctrl.click_input()
@@ -364,16 +386,18 @@ async function toolType(args: Record<string, unknown>): Promise<string> {
   const text = typeof args.text === 'string' ? args.text : '';
   if (!title || !target) return 'Refused: title and target are required.';
   const submit = args.submit === true;
-  const script = `${PY_HELPERS}
+  const script = `${PY_HELPERS}${PY_NO_TERMINAL}
 import json
 try:
     win = connect(${pyStr(title)})
+    refuse_terminal(win, typing=True)
     ctrl = resolve_control(win, ${pyStr(target)})
     ctrl.set_focus()
     try:
         ctrl.set_edit_text(${pyStr(text)})
     except Exception:
-        ctrl.type_keys(${pyStr(text)}, with_spaces=True)
+        # Plain text: its braces and signs are not shortcuts.
+        ctrl.type_keys(_re.sub(r'([{}()+^%~])', r'{\\1}', ${pyStr(text)}), with_spaces=True)
     if ${submit ? 'True' : 'False'}:
         ctrl.type_keys("{ENTER}")
     print(json.dumps({"success": True}))
@@ -411,10 +435,12 @@ async function toolSendKeys(args: Record<string, unknown>): Promise<string> {
   const title = typeof args.title === 'string' ? args.title.trim() : '';
   const keys = typeof args.keys === 'string' ? args.keys : '';
   if (!title || !keys) return 'Refused: title and keys are required.';
-  const script = `${PY_HELPERS}
+  if (leavesTheWindow(keys)) return 'Refused: these keys would reach another window. Name that window in title instead, or use desktop_launch_app.';
+  const script = `${PY_HELPERS}${PY_NO_TERMINAL}
 import json
 try:
     win = connect(${pyStr(title)})
+    refuse_terminal(win, typing=True)
     win.set_focus()
     win.type_keys(${pyStr(keys)})
     print(json.dumps({"success": True}))

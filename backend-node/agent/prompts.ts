@@ -5,6 +5,7 @@ import { conversationContinuityPromptBlock, getRelevantPastConversations } from 
 import { memorySystemPrompt } from './memory-store';
 import { UNTRUSTED_DATA_SECURITY_RULE } from './prompt-injection';
 import { isIsolationOn } from './sandbox';
+import { isProtectionActive, PROTECTION_PROMPT } from './command-protection';
 import { getRelevantSkills } from './skill-relevance';
 import { db } from '../db';
 
@@ -309,7 +310,7 @@ export async function buildSystemPrompt(options: {
     BASE_SYSTEM_PROMPT +
     currentDatePrompt +
     filePathReportingPrompt +
-    (isIsolationOn() ? ISOLATION_PROMPT : '') +
+    (isIsolationOn() ? ISOLATION_PROMPT : isProtectionActive() ? PROTECTION_PROMPT : '') +
     memorySystemPrompt() +
     skillsPrompt +
     conversationContinuityPromptBlock(pastConversations) +

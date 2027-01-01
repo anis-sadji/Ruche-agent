@@ -17,7 +17,7 @@ const approvals = require('../agent/approvals');
 const { escapePowerShellSingleQuoted } = require('../agent/tools');
 const { isWindows, pythonCommand, shellInvocation } = require('../agent/platform');
 const { foldersNamedIn } = require('../agent/everyday-commands');
-const { createConversationTaintState } = require('../agent/prompt-injection');
+const { createConversationTaintState } = require('../agent/outside-influence');
 const sandbox = require('../agent/sandbox');
 const { sandboxDockerArgs } = sandbox;
 const base = { containerName: 'c', projectDir: 'C:\\p', image: 'node:20', command: 'ls', envFiles: ['.env', 'a/.env.local'], emptyFile: 'E' };
@@ -53,6 +53,9 @@ test('pandas filters: normal ones pass, code does not', () => {
 test('programs and network shares are not opened', () => {
   for (const file of ['a.exe', 'A.BAT', 'x.pdf.lnk', 'a.ps1', 'a.exe.', 'a.exe ', 'a.exe::$DATA', 'C:\\x\\run.js']) assert.ok(isExecutableFile(file), file);
   for (const file of ['a.pdf', 'rapport.v2.docx', 'a.xlsm', 'a.zip', 'dossier', 'C:\\x.exe\\a.txt']) assert.ok(!isExecutableFile(file), file);
+  // Both routes that open a file by its path refuse a network share first.
+  const routes = fs.readFileSync(path.join(__dirname, '..', 'conversations', 'routes.ts'), 'utf8');
+  assert.equal(routes.match(/if \(isNetworkPath\(resolved\)\)/g)?.length, 2);
   assert.ok(isNetworkPath('\\\\srv\\x') && isNetworkPath('//srv/x') && !isNetworkPath('C:\\x'));
 });
 

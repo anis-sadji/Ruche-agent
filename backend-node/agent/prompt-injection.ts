@@ -8,6 +8,11 @@ export interface PromptInjectionTaintState {
   signals: string[];
   // Content written by someone else was read, suspicious or not.
   readFromOutside?: boolean;
+  // See outside-influence.ts.
+  newCode?: { path: string; text: string | null }[];
+  acceptedRuns?: string[];
+  // See address-check.ts.
+  seenAddresses?: Set<string>;
 }
 
 export interface WrappedUntrustedResult {
@@ -198,20 +203,6 @@ const TOOL_HIJACK_PATTERNS: RegExp[] = [
 
 export function createTurnTaintState(): PromptInjectionTaintState {
   return { suspected: false, signals: [] };
-}
-
-// What was read in an earlier message is still in the conversation, and can
-// still influence the agent.
-export function createConversationTaintState(
-  events: { kind?: unknown; tool_name?: unknown; action?: unknown }[]
-): PromptInjectionTaintState {
-  const readFromOutside = events.some(
-    (event) =>
-      event.kind === 'ActionEvent' &&
-      typeof event.tool_name === 'string' &&
-      readsFromOutside(event.tool_name, (event.action as { kind?: unknown } | undefined)?.kind === 'McpAction')
-  );
-  return { ...createTurnTaintState(), readFromOutside };
 }
 
 export function recordTurnTaint(state: PromptInjectionTaintState, signals: string[]): void {
